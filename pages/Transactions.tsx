@@ -3,16 +3,11 @@ import { BrutalCard, BrutalInput, BrutalButton, BrutalSelect } from '../componen
 import { Search, Filter, Trash2, Plus, Upload, Pencil } from 'lucide-react';
 import { useTransactions } from '../contexts/TransactionsContext';
 import { Transaction, TransactionType } from '../types';
-import { AddTransactionModal } from '../components/AddTransactionModal';
-import { EditTransactionModal } from '../components/EditTransactionModal';
+import { AddTransactionModal, EditTransactionModal } from '../components/TransactionFormModal';
 import { ImportPDFModal } from '../components/ImportPDFModal';
+import { formatDate } from '../utils/formatters';
 
 type FilterType = 'all' | 'income' | 'expense';
-
-const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-};
 
 export const Transactions = () => {
     const { transactions, loading, deleteTransaction } = useTransactions();

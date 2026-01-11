@@ -3,33 +3,13 @@ import { BrutalModal, BrutalButton, cn } from './ui/BrutalComponents';
 import { Upload, Loader2, Check, X, AlertTriangle } from 'lucide-react';
 import { ExtractedTransaction, TransactionType } from '../types';
 import { extractTransactionsFromText } from '../services/aiService';
-import { extractTextFromImage, extractTextFromMultipleImages, OCRProgress } from '../services/ocrService';
+import { extractTextFromImage, extractTextFromMultipleImages } from '../services/ocrService';
 import { convertPDFToImages, readFileAsArrayBuffer, readFileAsDataURL } from '../services/pdfService';
 import { useTransactions } from '../contexts/TransactionsContext';
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, TYPE_OPTIONS, getCategoriesForType } from '../constants';
+import { getConfidenceStyle } from '../utils/formatters';
 
 type ModalStep = 'upload' | 'processing' | 'review' | 'success' | 'error';
-
-const EXPENSE_CATEGORIES = [
-  { value: 'Moradia', label: 'Moradia' },
-  { value: 'Alimentacao', label: 'Alimentacao' },
-  { value: 'Transporte', label: 'Transporte' },
-  { value: 'Lazer', label: 'Lazer' },
-  { value: 'Saude', label: 'Saude' },
-  { value: 'Educacao', label: 'Educacao' },
-  { value: 'Outros', label: 'Outros' },
-];
-
-const INCOME_CATEGORIES = [
-  { value: 'Salario', label: 'Salario' },
-  { value: 'Freelance', label: 'Freelance' },
-  { value: 'Investimentos', label: 'Investimentos' },
-  { value: 'Outros', label: 'Outros' },
-];
-
-const TYPE_OPTIONS = [
-  { value: TransactionType.EXPENSE, label: 'Despesa' },
-  { value: TransactionType.INCOME, label: 'Receita' },
-];
 
 interface ImportPDFModalProps {
   isOpen: boolean;
@@ -365,9 +345,7 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
                   {t.confidence !== undefined && (
                     <span className={cn(
                       "text-xs font-mono px-2 py-0.5 border",
-                      t.confidence >= 0.8 ? "bg-green-100 border-green-500 text-green-700" :
-                      t.confidence >= 0.5 ? "bg-yellow-100 border-yellow-500 text-yellow-700" :
-                      "bg-red-100 border-red-500 text-red-700"
+                      getConfidenceStyle(t.confidence)
                     )}>
                       {Math.round(t.confidence * 100)}%
                     </span>

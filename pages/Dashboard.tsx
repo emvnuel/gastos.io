@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { BrutalCard, BrutalButton, BrutalBadge, cn } from '../components/ui/BrutalComponents';
 import { ArrowUpRight, ArrowDownRight, Activity, Wallet, Sparkles, Download, Upload, FileSpreadsheet, Database, ChevronDown, Plus } from 'lucide-react';
@@ -6,10 +6,11 @@ import { analyzeSpending } from '../services/aiService';
 import { TransactionType } from '../types';
 import { useTransactions } from '../contexts/TransactionsContext';
 import { usePatrimonio } from '../contexts/PatrimonioContext';
-import { AddTransactionModal } from '../components/AddTransactionModal';
+import { AddTransactionModal } from '../components/TransactionFormModal';
 import { PatrimonioCard } from '../components/PatrimonioCard';
 import { downloadCSV, downloadSQLiteBackup, selectFile, readFileAsText, readFileAsArrayBuffer, parseCSV } from '../services/exportService';
 import { exportDatabase, importDatabase, importTransactions } from '../services/databaseService';
+import { formatCurrency, formatDate } from '../utils/formatters';
 
 export const Dashboard = () => {
     const { transactions, loading, getTotalIncome, getTotalExpenses, getBalance, refreshTransactions } = useTransactions();
@@ -109,15 +110,6 @@ export const Dashboard = () => {
         });
         setInsight(result);
         setLoadingInsight(false);
-    };
-
-    const formatCurrency = (value: number) => {
-        return value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    };
-
-    const formatDate = (dateString: string) => {
-        const date = new Date(dateString);
-        return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
     };
 
     const totalIncome = getTotalIncome();

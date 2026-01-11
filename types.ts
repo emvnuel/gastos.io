@@ -28,7 +28,6 @@ export interface PatrimonioHistory {
 export interface ChartDataPoint {
   name: string;
   value: number;
-  secondaryValue?: number;
 }
 
 export interface AIResponse {

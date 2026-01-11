@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { BrutalMoneyInput, BrutalButton } from './ui/BrutalComponents';
 import { Landmark, Pencil, Check, X } from 'lucide-react';
 import { usePatrimonio } from '../contexts/PatrimonioContext';
+import { formatCurrency, formatDateTime } from '../utils/formatters';
 
 export const PatrimonioCard = () => {
   const { patrimonio, loading, updatePatrimonio } = usePatrimonio();
@@ -9,21 +10,6 @@ export const PatrimonioCard = () => {
   const [inputValue, setInputValue] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const formatCurrency = (value: number) => {
-    return value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  };
-
-  const formatDate = (isoString: string) => {
-    const date = new Date(isoString);
-    return date.toLocaleDateString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
 
   const handleStartEdit = () => {
     setInputValue(patrimonio ? patrimonio.value : 0);
@@ -139,7 +125,7 @@ export const PatrimonioCard = () => {
             </p>
             {patrimonio?.updatedAt && (
               <p className="text-xs font-mono mt-3 opacity-60">
-                Atualizado em: {formatDate(patrimonio.updatedAt)}
+                Atualizado em: {formatDateTime(patrimonio.updatedAt)}
               </p>
             )}
             {!patrimonio && (

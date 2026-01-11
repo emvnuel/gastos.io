@@ -1,55 +1,72 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { BrutalModal, BrutalInput, BrutalSelect, BrutalButton, BrutalMoneyInput } from './ui/BrutalComponents';
-import { TransactionType } from '../types';
+import { Transaction, TransactionType } from '../types';
 import { useTransactions } from '../contexts/TransactionsContext';
+import { 
+  EXPENSE_CATEGORIES, 
+  INCOME_CATEGORIES, 
+  TYPE_OPTIONS, 
+  getCategoriesForType,
+  getDefaultCategoryForType 
+} from '../constants';
+import { getTodayISO } from '../utils/formatters';
 
-const EXPENSE_CATEGORIES = [
-  { value: 'Moradia', label: 'Moradia' },
-  { value: 'Alimentacao', label: 'Alimentacao' },
-  { value: 'Transporte', label: 'Transporte' },
-  { value: 'Lazer', label: 'Lazer' },
-  { value: 'Saude', label: 'Saude' },
-  { value: 'Educacao', label: 'Educacao' },
-  { value: 'Outros', label: 'Outros' },
-];
-
-const INCOME_CATEGORIES = [
-  { value: 'Salario', label: 'Salario' },
-  { value: 'Freelance', label: 'Freelance' },
-  { value: 'Investimentos', label: 'Investimentos' },
-  { value: 'Outros', label: 'Outros' },
-];
-
-const TYPE_OPTIONS = [
-  { value: TransactionType.EXPENSE, label: 'Despesa' },
-  { value: TransactionType.INCOME, label: 'Receita' },
-];
-
-interface AddTransactionModalProps {
+interface TransactionFormModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Transaction to edit. If null, modal is in "add" mode */
+  transaction?: Transaction | null;
 }
 
-export const AddTransactionModal = ({ isOpen, onClose }: AddTransactionModalProps) => {
-  const { addTransaction } = useTransactions();
+/**
+ * Unified modal for adding and editing transactions.
+ * Mode is determined by the presence of the `transaction` prop.
+ */
+export const TransactionFormModal = ({ isOpen, onClose, transaction }: TransactionFormModalProps) => {
+  const { addTransaction, updateTransaction } = useTransactions();
+  const isEditMode = !!transaction;
   
   const [type, setType] = useState<TransactionType>(TransactionType.EXPENSE);
   const [description, setDescription] = useState('');
-  const [category, setCategory] = useState('Moradia');
+  const [category, setCategory] = useState(getDefaultCategoryForType(TransactionType.EXPENSE));
   const [amount, setAmount] = useState(0);
-  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(getTodayISO());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const categories = type === TransactionType.EXPENSE ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
+  // Populate form when transaction changes (edit mode)
+  useEffect(() => {
+    if (transaction) {
+      setType(transaction.type);
+      setDescription(transaction.description);
+      setCategory(transaction.category);
+      setAmount(transaction.amount);
+      setDate(transaction.date);
+      setError(null);
+    } else {
+      // Reset to defaults for add mode
+      resetForm();
+    }
+  }, [transaction]);
+
+  const resetForm = () => {
+    setType(TransactionType.EXPENSE);
+    setDescription('');
+    setCategory(getDefaultCategoryForType(TransactionType.EXPENSE));
+    setAmount(0);
+    setDate(getTodayISO());
+    setError(null);
+  };
+
+  const categories = getCategoriesForType(type);
 
   const handleTypeChange = (newType: TransactionType) => {
     setType(newType);
-    // Reset category when type changes
-    if (newType === TransactionType.EXPENSE) {
-      setCategory('Moradia');
-    } else {
-      setCategory('Salario');
+    // Check if current category exists in new type's categories
+    const newCategories = getCategoriesForType(newType);
+    const categoryExists = newCategories.some(c => c.value === category);
+    if (!categoryExists) {
+      setCategory(getDefaultCategoryForType(newType));
     }
   };
 
@@ -75,23 +92,33 @@ export const AddTransactionModal = ({ isOpen, onClose }: AddTransactionModalProp
 
     try {
       setLoading(true);
-      await addTransaction({
-        type,
-        description: description.trim(),
-        category,
-        amount,
-        date,
-      });
+      
+      if (isEditMode && transaction) {
+        await updateTransaction({
+          id: transaction.id,
+          type,
+          description: description.trim(),
+          category,
+          amount,
+          date,
+        });
+      } else {
+        await addTransaction({
+          type,
+          description: description.trim(),
+          category,
+          amount,
+          date,
+        });
+        resetForm();
+      }
 
-      // Reset form and close
-      setDescription('');
-      setAmount(0);
-      setDate(new Date().toISOString().split('T')[0]);
-      setType(TransactionType.EXPENSE);
-      setCategory('Moradia');
       onClose();
     } catch (err) {
-      setError('Erro ao adicionar transacao. Tente novamente.');
+      setError(isEditMode 
+        ? 'Erro ao atualizar transacao. Tente novamente.' 
+        : 'Erro ao adicionar transacao. Tente novamente.'
+      );
     } finally {
       setLoading(false);
     }
@@ -102,8 +129,11 @@ export const AddTransactionModal = ({ isOpen, onClose }: AddTransactionModalProp
     onClose();
   };
 
+  const title = isEditMode ? 'Editar Transacao' : 'Nova Transação';
+  const submitLabel = isEditMode ? 'Salvar' : 'Adicionar';
+
   return (
-    <BrutalModal isOpen={isOpen} onClose={handleClose} title="Nova Transação">
+    <BrutalModal isOpen={isOpen} onClose={handleClose} title={title}>
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Type Selection */}
         <div>
@@ -111,7 +141,7 @@ export const AddTransactionModal = ({ isOpen, onClose }: AddTransactionModalProp
             Tipo
           </label>
           <BrutalSelect
-            options={TYPE_OPTIONS}
+            options={TYPE_OPTIONS as unknown as { value: string; label: string }[]}
             value={type}
             onChange={(e) => handleTypeChange(e.target.value as TransactionType)}
           />
@@ -137,7 +167,7 @@ export const AddTransactionModal = ({ isOpen, onClose }: AddTransactionModalProp
             Categoria
           </label>
           <BrutalSelect
-            options={categories}
+            options={categories as unknown as { value: string; label: string }[]}
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           />
@@ -190,10 +220,27 @@ export const AddTransactionModal = ({ isOpen, onClose }: AddTransactionModalProp
             disabled={loading}
             className="flex-1"
           >
-            {loading ? 'Salvando...' : 'Adicionar'}
+            {loading ? 'Salvando...' : submitLabel}
           </BrutalButton>
         </div>
       </form>
     </BrutalModal>
   );
 };
+
+// Convenience wrappers for backwards compatibility
+export const AddTransactionModal = ({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) => (
+  <TransactionFormModal isOpen={isOpen} onClose={onClose} transaction={null} />
+);
+
+export const EditTransactionModal = ({ 
+  isOpen, 
+  onClose, 
+  transaction 
+}: { 
+  isOpen: boolean; 
+  onClose: () => void; 
+  transaction: Transaction | null;
+}) => (
+  <TransactionFormModal isOpen={isOpen} onClose={onClose} transaction={transaction} />
+);

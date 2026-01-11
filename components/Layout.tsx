@@ -1,9 +1,16 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Receipt, BarChart3, Settings, LogOut, Hexagon, ChevronLeft, ChevronRight } from 'lucide-react';
+import { LayoutDashboard, Receipt, BarChart3, Settings, LogOut, Hexagon, ChevronLeft, ChevronRight, LucideIcon } from 'lucide-react';
 import { cn } from './ui/BrutalComponents';
 
-const SidebarLink = ({ to, icon: Icon, label, isCollapsed }: { to: string, icon: any, label: string, isCollapsed: boolean }) => {
+interface SidebarLinkProps {
+  to: string;
+  icon: LucideIcon;
+  label: string;
+  isCollapsed: boolean;
+}
+
+const SidebarLink = ({ to, icon: Icon, label, isCollapsed }: SidebarLinkProps) => {
   const location = useLocation();
   const isActive = location.pathname === to;
 

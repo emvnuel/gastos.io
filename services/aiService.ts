@@ -1,5 +1,6 @@
 import { ExtractedTransaction, TransactionType } from "../types";
 import { getCurrentMonthTransactions } from "./databaseService";
+import { EXPENSE_CATEGORY_NAMES, INCOME_CATEGORY_NAMES } from "../constants";
 
 const API_BASE_URL = "http://localhost:4141";
 const MODEL = "grok-code-fast-1";
@@ -108,14 +109,6 @@ export const suggestBudget = async (income: number, expenses: number): Promise<a
   }
 };
 
-const EXPENSE_CATEGORIES = [
-  'Moradia', 'Alimentacao', 'Transporte', 'Lazer', 'Saude', 'Educacao', 'Outros'
-];
-
-const INCOME_CATEGORIES = [
-  'Salario', 'Freelance', 'Investimentos', 'Outros'
-];
-
 /**
  * Extrai transacoes de texto raw (extraido via OCR ou copiado)
  * @param rawText - Texto extraido do documento
@@ -144,8 +137,8 @@ Para cada transacao, identifique:
 - amount: Valor absoluto (sempre positivo)
 - type: "INCOME" para entradas/creditos ou "EXPENSE" para saidas/debitos/compras
 - category: Categorize baseado na descricao. Use APENAS estas categorias:
-  - Para EXPENSE: ${EXPENSE_CATEGORIES.join(', ')}
-  - Para INCOME: ${INCOME_CATEGORIES.join(', ')}
+  - Para EXPENSE: ${EXPENSE_CATEGORY_NAMES.join(', ')}
+  - Para INCOME: ${INCOME_CATEGORY_NAMES.join(', ')}
 - confidence: Sua confianca na extracao (0.0 a 1.0)
 
 ${yearInstruction}

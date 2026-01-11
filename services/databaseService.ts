@@ -5,6 +5,57 @@ const DB_STORAGE_KEY = 'gastos_io_db';
 
 let db: Database | null = null;
 
+// ============================================================
+// HELPER FUNCTIONS
+// ============================================================
+
+/**
+ * Ensures the database is initialized and returns it
+ */
+const ensureDb = async (): Promise<Database> => {
+  if (!db) {
+    await initDatabase();
+  }
+  return db!;
+};
+
+/**
+ * Maps a database row to a Transaction object
+ */
+const rowToTransaction = (row: any[]): Transaction => ({
+  id: row[0] as string,
+  date: row[1] as string,
+  description: row[2] as string,
+  category: row[3] as string,
+  amount: row[4] as number,
+  type: row[5] as TransactionType,
+});
+
+/**
+ * Maps a database row to a PatrimonioHistory object
+ */
+const rowToPatrimonioHistory = (row: any[]): PatrimonioHistory => ({
+  id: row[0] as string,
+  value: row[1] as number,
+  createdAt: row[2] as string,
+  note: row[3] as string | undefined,
+});
+
+/**
+ * Extracts results from SQL query result and maps with provided mapper
+ * Returns empty array if no results
+ */
+const extractResults = <T>(result: any[], mapper: (row: any[]) => T): T[] => {
+  if (result.length === 0 || !result[0].values) {
+    return [];
+  }
+  return result[0].values.map(mapper);
+};
+
+// ============================================================
+// DATABASE INITIALIZATION
+// ============================================================
+
 export const initDatabase = async (): Promise<Database> => {
   if (db) return db;
 
@@ -26,7 +77,7 @@ export const initDatabase = async (): Promise<Database> => {
     db = new SQL.Database();
   }
 
-  // Create table if not exists
+  // Create tables if not exist
   db.run(`
     CREATE TABLE IF NOT EXISTS transactions (
       id TEXT PRIMARY KEY,
@@ -38,7 +89,6 @@ export const initDatabase = async (): Promise<Database> => {
     );
   `);
 
-  // Create patrimonio table if not exists
   db.run(`
     CREATE TABLE IF NOT EXISTS patrimonio (
       id TEXT PRIMARY KEY,
@@ -47,7 +97,6 @@ export const initDatabase = async (): Promise<Database> => {
     );
   `);
 
-  // Create patrimonio_history table if not exists
   db.run(`
     CREATE TABLE IF NOT EXISTS patrimonio_history (
       id TEXT PRIMARY KEY,
@@ -68,17 +117,19 @@ const saveToLocalStorage = (): void => {
   localStorage.setItem(DB_STORAGE_KEY, JSON.stringify(array));
 };
 
+// ============================================================
+// TRANSACTION CRUD
+// ============================================================
+
 export const addTransaction = async (
   transaction: Omit<Transaction, 'id'>
 ): Promise<Transaction> => {
-  if (!db) {
-    await initDatabase();
-  }
-
+  const database = await ensureDb();
+  
   const id = crypto.randomUUID();
   const newTransaction: Transaction = { id, ...transaction };
 
-  db!.run(
+  database.run(
     `INSERT INTO transactions (id, date, description, category, amount, type) 
      VALUES (?, ?, ?, ?, ?, ?)`,
     [
@@ -96,69 +147,36 @@ export const addTransaction = async (
 };
 
 export const getAllTransactions = async (): Promise<Transaction[]> => {
-  if (!db) {
-    await initDatabase();
-  }
-
-  const result = db!.exec('SELECT * FROM transactions ORDER BY date DESC');
-
-  if (result.length === 0) {
-    return [];
-  }
-
-  const transactions: Transaction[] = result[0].values.map((row) => ({
-    id: row[0] as string,
-    date: row[1] as string,
-    description: row[2] as string,
-    category: row[3] as string,
-    amount: row[4] as number,
-    type: row[5] as TransactionType,
-  }));
-
-  return transactions;
+  const database = await ensureDb();
+  const result = database.exec('SELECT * FROM transactions ORDER BY date DESC');
+  return extractResults(result, rowToTransaction);
 };
 
 export const deleteTransaction = async (id: string): Promise<void> => {
-  if (!db) {
-    await initDatabase();
-  }
-
-  db!.run('DELETE FROM transactions WHERE id = ?', [id]);
+  const database = await ensureDb();
+  database.run('DELETE FROM transactions WHERE id = ?', [id]);
   saveToLocalStorage();
 };
 
 export const getTransactionById = async (
   id: string
 ): Promise<Transaction | null> => {
-  if (!db) {
-    await initDatabase();
-  }
-
-  const result = db!.exec('SELECT * FROM transactions WHERE id = ?', [id]);
+  const database = await ensureDb();
+  const result = database.exec('SELECT * FROM transactions WHERE id = ?', [id]);
 
   if (result.length === 0 || result[0].values.length === 0) {
     return null;
   }
 
-  const row = result[0].values[0];
-  return {
-    id: row[0] as string,
-    date: row[1] as string,
-    description: row[2] as string,
-    category: row[3] as string,
-    amount: row[4] as number,
-    type: row[5] as TransactionType,
-  };
+  return rowToTransaction(result[0].values[0]);
 };
 
 export const updateTransaction = async (
   transaction: Transaction
 ): Promise<Transaction> => {
-  if (!db) {
-    await initDatabase();
-  }
+  const database = await ensureDb();
 
-  db!.run(
+  database.run(
     `UPDATE transactions 
      SET date = ?, description = ?, category = ?, amount = ?, type = ?
      WHERE id = ?`,
@@ -176,25 +194,21 @@ export const updateTransaction = async (
   return transaction;
 };
 
-// Utility to clear all data (useful for testing)
 export const clearAllTransactions = async (): Promise<void> => {
-  if (!db) {
-    await initDatabase();
-  }
-
-  db!.run('DELETE FROM transactions');
+  const database = await ensureDb();
+  database.run('DELETE FROM transactions');
   saveToLocalStorage();
 };
 
-// Patrimonio functions
+// ============================================================
+// PATRIMONIO CRUD
+// ============================================================
+
 const PATRIMONIO_ID = 'main_patrimonio';
 
 export const getPatrimonio = async (): Promise<Patrimonio | null> => {
-  if (!db) {
-    await initDatabase();
-  }
-
-  const result = db!.exec('SELECT * FROM patrimonio WHERE id = ?', [PATRIMONIO_ID]);
+  const database = await ensureDb();
+  const result = database.exec('SELECT * FROM patrimonio WHERE id = ?', [PATRIMONIO_ID]);
 
   if (result.length === 0 || result[0].values.length === 0) {
     return null;
@@ -209,20 +223,18 @@ export const getPatrimonio = async (): Promise<Patrimonio | null> => {
 };
 
 export const updatePatrimonio = async (value: number): Promise<Patrimonio> => {
-  if (!db) {
-    await initDatabase();
-  }
+  const database = await ensureDb();
 
   const updatedAt = new Date().toISOString();
   const existing = await getPatrimonio();
 
   if (existing) {
-    db!.run(
+    database.run(
       `UPDATE patrimonio SET value = ?, updatedAt = ? WHERE id = ?`,
       [value, updatedAt, PATRIMONIO_ID]
     );
   } else {
-    db!.run(
+    database.run(
       `INSERT INTO patrimonio (id, value, updatedAt) VALUES (?, ?, ?)`,
       [PATRIMONIO_ID, value, updatedAt]
     );
@@ -230,22 +242,23 @@ export const updatePatrimonio = async (value: number): Promise<Patrimonio> => {
 
   saveToLocalStorage();
   
-  // Add to history automatically (after saveToLocalStorage)
+  // Add to history automatically
   await addPatrimonioHistory(value);
 
   return { id: PATRIMONIO_ID, value, updatedAt };
 };
 
-// Patrimonio History functions
+// ============================================================
+// PATRIMONIO HISTORY
+// ============================================================
+
 export const addPatrimonioHistory = async (value: number, note?: string): Promise<PatrimonioHistory> => {
-  if (!db) {
-    await initDatabase();
-  }
+  const database = await ensureDb();
 
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
 
-  db!.run(
+  database.run(
     `INSERT INTO patrimonio_history (id, value, createdAt, note) VALUES (?, ?, ?, ?)`,
     [id, value, createdAt, note || null]
   );
@@ -255,79 +268,55 @@ export const addPatrimonioHistory = async (value: number, note?: string): Promis
 };
 
 export const getPatrimonioHistory = async (limit?: number): Promise<PatrimonioHistory[]> => {
-  if (!db) {
-    await initDatabase();
-  }
+  const database = await ensureDb();
 
   const query = limit 
     ? `SELECT * FROM patrimonio_history ORDER BY createdAt DESC LIMIT ${limit}`
     : `SELECT * FROM patrimonio_history ORDER BY createdAt ASC`;
 
-  const result = db!.exec(query);
-
-  if (result.length === 0) {
-    return [];
-  }
-
-  const history: PatrimonioHistory[] = result[0].values.map((row) => ({
-    id: row[0] as string,
-    value: row[1] as number,
-    createdAt: row[2] as string,
-    note: row[3] as string | undefined,
-  }));
-
-  return history;
+  const result = database.exec(query);
+  return extractResults(result, rowToPatrimonioHistory);
 };
 
 export const deletePatrimonioHistory = async (id: string): Promise<void> => {
-  if (!db) {
-    await initDatabase();
-  }
-
-  db!.run('DELETE FROM patrimonio_history WHERE id = ?', [id]);
+  const database = await ensureDb();
+  database.run('DELETE FROM patrimonio_history WHERE id = ?', [id]);
   saveToLocalStorage();
 };
 
-// Export database as Uint8Array for backup/download
+// ============================================================
+// DATABASE IMPORT/EXPORT
+// ============================================================
+
 export const exportDatabase = async (): Promise<Uint8Array> => {
-  if (!db) {
-    await initDatabase();
-  }
-  return db!.export();
+  const database = await ensureDb();
+  return database.export();
 };
 
-// Import database from Uint8Array backup
 export const importDatabase = async (data: Uint8Array): Promise<void> => {
   const SQL = await initSqlJs({
     locateFile: (file) => `https://sql.js.org/dist/${file}`,
   });
   
-  // Fecha o banco atual se existir
   if (db) {
     db.close();
   }
   
-  // Cria novo banco a partir do backup
   db = new SQL.Database(data);
-  
-  // Salva no localStorage
   saveToLocalStorage();
 };
 
-// Importa transações (adiciona às existentes)
 export const importTransactions = async (
   transactions: Omit<Transaction, 'id'>[]
 ): Promise<number> => {
-  if (!db) {
-    await initDatabase();
-  }
+  const database = await ensureDb();
   
   let imported = 0;
   
   for (const t of transactions) {
     const id = crypto.randomUUID();
     
-    db!.run(
+    database.run(
       `INSERT INTO transactions (id, date, description, category, amount, type) 
        VALUES (?, ?, ?, ?, ?, ?)`,
       [id, t.date, t.description, t.category, t.amount, t.type]
@@ -341,7 +330,7 @@ export const importTransactions = async (
 };
 
 // ============================================================
-// FUNÇÕES SQL DIRETAS
+// SQL QUERY HELPERS
 // ============================================================
 
 export interface SQLResult {
@@ -349,34 +338,23 @@ export interface SQLResult {
   values: any[][];
 }
 
-/**
- * Executa uma query SQL SELECT e retorna os resultados
- */
 export const runQuery = async (sql: string, params?: any[]): Promise<SQLResult[]> => {
-  if (!db) {
-    await initDatabase();
-  }
-  return db!.exec(sql, params);
+  const database = await ensureDb();
+  return database.exec(sql, params);
 };
 
-/**
- * Executa uma query SQL de modificação (INSERT, UPDATE, DELETE)
- */
 export const runStatement = async (sql: string, params?: any[]): Promise<void> => {
-  if (!db) {
-    await initDatabase();
-  }
-  db!.run(sql, params);
+  const database = await ensureDb();
+  database.run(sql, params);
   saveToLocalStorage();
 };
 
-/**
- * Retorna transações do mês atual usando SQL
- */
+// ============================================================
+// TRANSACTION QUERIES
+// ============================================================
+
 export const getCurrentMonthTransactions = async (): Promise<Transaction[]> => {
-  if (!db) {
-    await initDatabase();
-  }
+  const database = await ensureDb();
 
   const now = new Date();
   const year = now.getFullYear();
@@ -384,66 +362,34 @@ export const getCurrentMonthTransactions = async (): Promise<Transaction[]> => {
   const startDate = `${year}-${month}-01`;
   const endDate = `${year}-${month}-31`;
 
-  const result = db!.exec(
+  const result = database.exec(
     `SELECT * FROM transactions 
      WHERE date >= ? AND date <= ?
      ORDER BY date DESC`,
     [startDate, endDate]
   );
 
-  if (result.length === 0) {
-    return [];
-  }
-
-  return result[0].values.map((row) => ({
-    id: row[0] as string,
-    date: row[1] as string,
-    description: row[2] as string,
-    category: row[3] as string,
-    amount: row[4] as number,
-    type: row[5] as TransactionType,
-  }));
+  return extractResults(result, rowToTransaction);
 };
 
-/**
- * Retorna transações filtradas por período usando SQL
- */
 export const getTransactionsByPeriod = async (
   startDate: string,
   endDate: string
 ): Promise<Transaction[]> => {
-  if (!db) {
-    await initDatabase();
-  }
+  const database = await ensureDb();
 
-  const result = db!.exec(
+  const result = database.exec(
     `SELECT * FROM transactions 
      WHERE date >= ? AND date <= ?
      ORDER BY date DESC`,
     [startDate, endDate]
   );
 
-  if (result.length === 0) {
-    return [];
-  }
-
-  return result[0].values.map((row) => ({
-    id: row[0] as string,
-    date: row[1] as string,
-    description: row[2] as string,
-    category: row[3] as string,
-    amount: row[4] as number,
-    type: row[5] as TransactionType,
-  }));
+  return extractResults(result, rowToTransaction);
 };
 
-/**
- * Retorna soma de transações agrupadas por categoria (mês atual)
- */
 export const getCurrentMonthByCategory = async (): Promise<{ category: string; total: number; type: TransactionType }[]> => {
-  if (!db) {
-    await initDatabase();
-  }
+  const database = await ensureDb();
 
   const now = new Date();
   const year = now.getFullYear();
@@ -451,7 +397,7 @@ export const getCurrentMonthByCategory = async (): Promise<{ category: string; t
   const startDate = `${year}-${month}-01`;
   const endDate = `${year}-${month}-31`;
 
-  const result = db!.exec(
+  const result = database.exec(
     `SELECT category, SUM(amount) as total, type 
      FROM transactions 
      WHERE date >= ? AND date <= ?
@@ -460,24 +406,15 @@ export const getCurrentMonthByCategory = async (): Promise<{ category: string; t
     [startDate, endDate]
   );
 
-  if (result.length === 0) {
-    return [];
-  }
-
-  return result[0].values.map((row) => ({
+  return extractResults(result, (row) => ({
     category: row[0] as string,
     total: row[1] as number,
     type: row[2] as TransactionType,
   }));
 };
 
-/**
- * Retorna totais do mês atual (receitas, despesas, saldo)
- */
 export const getCurrentMonthTotals = async (): Promise<{ income: number; expenses: number; balance: number }> => {
-  if (!db) {
-    await initDatabase();
-  }
+  const database = await ensureDb();
 
   const now = new Date();
   const year = now.getFullYear();
@@ -485,7 +422,7 @@ export const getCurrentMonthTotals = async (): Promise<{ income: number; expense
   const startDate = `${year}-${month}-01`;
   const endDate = `${year}-${month}-31`;
 
-  const result = db!.exec(
+  const result = database.exec(
     `SELECT 
        COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amount ELSE 0 END), 0) as income,
        COALESCE(SUM(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END), 0) as expenses
@@ -508,15 +445,10 @@ export const getCurrentMonthTotals = async (): Promise<{ income: number; expense
   };
 };
 
-/**
- * Retorna totais por mês (para gráficos históricos)
- */
 export const getMonthlyTotals = async (months: number = 12): Promise<{ month: string; income: number; expenses: number }[]> => {
-  if (!db) {
-    await initDatabase();
-  }
+  const database = await ensureDb();
 
-  const result = db!.exec(
+  const result = database.exec(
     `SELECT 
        strftime('%Y-%m', date) as month,
        COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amount ELSE 0 END), 0) as income,
@@ -527,47 +459,27 @@ export const getMonthlyTotals = async (months: number = 12): Promise<{ month: st
      ORDER BY month ASC`
   );
 
-  if (result.length === 0) {
-    return [];
-  }
-
-  return result[0].values.map((row) => ({
+  return extractResults(result, (row) => ({
     month: row[0] as string,
     income: row[1] as number,
     expenses: row[2] as number,
   }));
 };
 
-/**
- * Busca transações por descrição (LIKE)
- */
 export const searchTransactions = async (searchTerm: string): Promise<Transaction[]> => {
-  if (!db) {
-    await initDatabase();
-  }
+  const database = await ensureDb();
 
-  const result = db!.exec(
+  const result = database.exec(
     `SELECT * FROM transactions 
      WHERE description LIKE ?
      ORDER BY date DESC`,
     [`%${searchTerm}%`]
   );
 
-  if (result.length === 0) {
-    return [];
-  }
-
-  return result[0].values.map((row) => ({
-    id: row[0] as string,
-    date: row[1] as string,
-    description: row[2] as string,
-    category: row[3] as string,
-    amount: row[4] as number,
-    type: row[5] as TransactionType,
-  }));
+  return extractResults(result, rowToTransaction);
 };
 
-// Expor db globalmente para debug no console do browser
+// Debug exports for browser console
 if (typeof window !== 'undefined') {
   (window as any).__gastosDB = {
     getDb: () => db,
