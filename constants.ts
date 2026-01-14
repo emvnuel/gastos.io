@@ -11,6 +11,7 @@ export const EXPENSE_CATEGORIES = [
   { value: 'Assinaturas', label: 'Assinaturas' },
   { value: 'Compras', label: 'Compras' },
   { value: 'Contas', label: 'Contas' },
+  { value: 'Investimentos', label: 'Investimentos' },
   { value: 'Outros', label: 'Outros' },
 ] as const;
 
