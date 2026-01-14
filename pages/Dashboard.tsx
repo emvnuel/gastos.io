@@ -1,11 +1,13 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { BrutalCard, BrutalButton, BrutalBadge, cn } from '../components/ui/BrutalComponents';
-import { ArrowUpRight, ArrowDownRight, Activity, Wallet, Sparkles, Download, Upload, FileSpreadsheet, Database, ChevronDown, Plus } from 'lucide-react';
+import { ArrowUpRight, ArrowDownRight, Activity, Wallet, Sparkles, Download, Upload, FileSpreadsheet, Database, ChevronDown, Plus, Repeat, Target, AlertTriangle } from 'lucide-react';
 import { analyzeSpending } from '../services/aiService';
-import { TransactionType } from '../types';
+import { TransactionType, Recorrencia } from '../types';
 import { useTransactions } from '../contexts/TransactionsContext';
 import { usePatrimonio } from '../contexts/PatrimonioContext';
+import { useRecorrencias } from '../contexts/RecorrenciasContext';
+import { useOrcamentos } from '../contexts/OrcamentosContext';
 import { AddTransactionModal } from '../components/TransactionFormModal';
 import { PatrimonioCard } from '../components/PatrimonioCard';
 import { downloadCSV, downloadSQLiteBackup, selectFile, readFileAsText, readFileAsArrayBuffer, parseCSV } from '../services/exportService';
@@ -15,6 +17,9 @@ import { formatCurrency, formatDate } from '../utils/formatters';
 export const Dashboard = () => {
     const { transactions, loading, getTotalIncome, getTotalExpenses, getBalance, refreshTransactions } = useTransactions();
     const { patrimonio, refreshPatrimonio } = usePatrimonio();
+    const { getUpcoming, processRecorrencias } = useRecorrencias();
+    const { alerts } = useOrcamentos();
+    const [upcomingRecorrencias, setUpcomingRecorrencias] = useState<{ recorrencia: Recorrencia; nextDate: string }[]>([]);
     const [insight, setInsight] = useState<string | null>(null);
     const [loadingInsight, setLoadingInsight] = useState(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -45,6 +50,23 @@ export const Dashboard = () => {
             return () => clearTimeout(timer);
         }
     }, [importStatus]);
+
+    // Carrega próximas recorrências e processa automaticamente
+    useEffect(() => {
+        const loadRecorrencias = async () => {
+            try {
+                // Processa recorrências pendentes ao carregar o dashboard
+                await processRecorrencias();
+                await refreshTransactions();
+                // Carrega próximas recorrências
+                const upcoming = await getUpcoming();
+                setUpcomingRecorrencias(upcoming.slice(0, 5));
+            } catch (error) {
+                console.error('Erro ao carregar recorrencias:', error);
+            }
+        };
+        loadRecorrencias();
+    }, []);
 
     const handleDownloadCSV = () => {
         downloadCSV(transactions);
@@ -104,10 +126,7 @@ export const Dashboard = () => {
 
     const handleGenerateInsight = async () => {
         setLoadingInsight(true);
-        const result = await analyzeSpending({ 
-            maxWords: 100, 
-            patrimonio: patrimonio?.value 
-        });
+        const result = await analyzeSpending({ maxWords: 100 });
         setInsight(result);
         setLoadingInsight(false);
     };
@@ -253,6 +272,61 @@ export const Dashboard = () => {
                     </button>
                 </div>
             </section>
+
+            {/* Quick Widgets: Alerts and Upcoming */}
+            {(alerts.length > 0 || upcomingRecorrencias.length > 0) && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {/* Budget Alerts */}
+                    {alerts.length > 0 && (
+                        <div className="bg-yellow-100 border-3 border-black p-4 shadow-hard">
+                            <div className="flex items-center gap-2 mb-3">
+                                <AlertTriangle size={20} />
+                                <h3 className="font-black uppercase text-lg">Alertas de Orcamento</h3>
+                            </div>
+                            <ul className="space-y-2 font-mono text-sm">
+                                {alerts.slice(0, 3).map((a) => (
+                                    <li key={a.id} className="flex justify-between items-center">
+                                        <span className="font-bold">{a.category}</span>
+                                        <span className={a.isOverBudget ? 'text-black font-bold' : 'text-yellow-700'}>
+                                            {a.isOverBudget ? 'Estourado!' : `${Math.round(a.percentUsed * 100)}%`}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                            <Link
+                                to="/orcamentos"
+                                className="inline-block mt-3 font-bold uppercase text-xs underline decoration-2 underline-offset-4 hover:bg-black hover:text-white px-2 py-1 transition-colors"
+                            >
+                                Ver Orcamentos
+                            </Link>
+                        </div>
+                    )}
+
+                    {/* Upcoming Recorrencias */}
+                    {upcomingRecorrencias.length > 0 && (
+                        <div className="bg-white border-3 border-brutal-border p-4 shadow-hard">
+                            <div className="flex items-center gap-2 mb-3">
+                                <Repeat size={20} />
+                                <h3 className="font-black uppercase text-lg">Proximas Recorrencias</h3>
+                            </div>
+                            <ul className="space-y-2 font-mono text-sm">
+                                {upcomingRecorrencias.map(({ recorrencia: r, nextDate }) => (
+                                    <li key={r.id} className="flex justify-between items-center">
+                                        <span className="font-bold truncate mr-2">{r.description}</span>
+                                        <span className="text-gray-500 whitespace-nowrap">{formatDate(nextDate)}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                            <Link
+                                to="/recorrencias"
+                                className="inline-block mt-3 font-bold uppercase text-xs underline decoration-2 underline-offset-4 hover:bg-black hover:text-white px-2 py-1 transition-colors"
+                            >
+                                Ver Recorrencias
+                            </Link>
+                        </div>
+                    )}
+                </div>
+            )}
 
             {/* Stats Grid */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">

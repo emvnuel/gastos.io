@@ -1,8 +1,8 @@
 import React, { useState, useRef, useCallback } from 'react';
 import { BrutalModal, BrutalButton, cn } from './ui/BrutalComponents';
-import { Upload, Loader2, Check, X, AlertTriangle } from 'lucide-react';
+import { Upload, Loader2, Check, X, AlertTriangle, Sparkles } from 'lucide-react';
 import { ExtractedTransaction, TransactionType } from '../types';
-import { extractTransactionsFromText } from '../services/aiService';
+import { extractTransactionsFromText, extractTransactionsFromImage, extractTransactionsFromMultipleImages } from '../services/aiService';
 import { extractTextFromImage, extractTextFromMultipleImages } from '../services/ocrService';
 import { convertPDFToImages, readFileAsArrayBuffer, readFileAsDataURL } from '../services/pdfService';
 import { useTransactions } from '../contexts/TransactionsContext';
@@ -70,48 +70,86 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
     setError(null);
     setProcessingProgress(0);
 
+    const yearParam = referenceYear ? parseInt(referenceYear, 10) : undefined;
+
     try {
-      let extractedText = '';
+      let transactions: ExtractedTransaction[] = [];
 
       if (file.type === 'application/pdf') {
-        // PDF: Convert to images, then OCR each page
+        // PDF: Convert to images first
         setProcessingStatus('Convertendo PDF em imagens...');
         const arrayBuffer = await readFileAsArrayBuffer(file);
         const pageImages = await convertPDFToImages(arrayBuffer, 2.0, (progress) => {
           setProcessingStatus(progress.status);
-          setProcessingProgress(Math.round(progress.progress * 0.4)); // 0-40%
+          setProcessingProgress(Math.round(progress.progress * 0.3)); // 0-30%
         });
 
-        setProcessingStatus('Extraindo texto das paginas...');
         const imageDataUrls = pageImages.map(p => p.dataUrl);
-        const ocrResult = await extractTextFromMultipleImages(imageDataUrls, (progress) => {
-          setProcessingStatus(progress.status);
-          setProcessingProgress(40 + Math.round(progress.progress * 0.4)); // 40-80%
-        });
-        extractedText = ocrResult.text;
+
+        // Try Vision AI first for PDF pages
+        try {
+          setProcessingStatus('Analisando paginas com Vision AI...');
+          setProcessingProgress(35);
+          
+          transactions = await extractTransactionsFromMultipleImages(
+            imageDataUrls,
+            yearParam,
+            (progress) => {
+              setProcessingStatus(progress.status);
+              setProcessingProgress(35 + Math.round((progress.current / progress.total) * 55)); // 35-90%
+            }
+          );
+        } catch (visionError) {
+          // Fallback to OCR + Text extraction
+          console.warn('Vision AI falhou para PDF, usando OCR fallback:', visionError);
+          setProcessingStatus('Vision AI indisponivel. Usando OCR...');
+          setProcessingProgress(40);
+
+          const ocrResult = await extractTextFromMultipleImages(imageDataUrls, (progress) => {
+            setProcessingStatus(`OCR: ${progress.status}`);
+            setProcessingProgress(40 + Math.round(progress.progress * 0.35)); // 40-75%
+          });
+
+          if (!ocrResult.text.trim()) {
+            throw new Error('Nao foi possivel extrair texto do documento.');
+          }
+
+          setProcessingStatus('Analisando texto com IA...');
+          setProcessingProgress(80);
+          transactions = await extractTransactionsFromText(ocrResult.text, yearParam);
+        }
       } else {
-        // Image: Direct OCR
-        setProcessingStatus('Extraindo texto da imagem...');
+        // Image: Try Vision AI first
+        setProcessingStatus('Lendo imagem...');
         const dataUrl = await readFileAsDataURL(file);
-        const ocrResult = await extractTextFromImage(dataUrl, (progress) => {
-          setProcessingStatus(progress.status);
-          setProcessingProgress(Math.round(progress.progress * 0.8)); // 0-80%
-        });
-        extractedText = ocrResult.text;
+        setProcessingProgress(10);
+
+        try {
+          setProcessingStatus('Analisando imagem com Vision AI...');
+          setProcessingProgress(20);
+          transactions = await extractTransactionsFromImage(dataUrl, yearParam);
+          setProcessingProgress(90);
+        } catch (visionError) {
+          // Fallback to OCR + Text extraction
+          console.warn('Vision AI falhou para imagem, usando OCR fallback:', visionError);
+          setProcessingStatus('Vision AI indisponivel. Usando OCR...');
+          setProcessingProgress(25);
+
+          const ocrResult = await extractTextFromImage(dataUrl, (progress) => {
+            setProcessingStatus(`OCR: ${progress.status}`);
+            setProcessingProgress(25 + Math.round(progress.progress * 0.5)); // 25-75%
+          });
+
+          if (!ocrResult.text.trim()) {
+            throw new Error('Nao foi possivel extrair texto da imagem.');
+          }
+
+          setProcessingStatus('Analisando texto com IA...');
+          setProcessingProgress(80);
+          transactions = await extractTransactionsFromText(ocrResult.text, yearParam);
+        }
       }
 
-      if (!extractedText.trim()) {
-        setError('Nao foi possivel extrair texto do documento. Verifique se o arquivo contem texto legivel.');
-        setStep('error');
-        return;
-      }
-
-      // Send extracted text to LLM
-      setProcessingStatus('Analisando transacoes com IA...');
-      setProcessingProgress(85);
-      
-      const yearParam = referenceYear ? parseInt(referenceYear, 10) : undefined;
-      const transactions = await extractTransactionsFromText(extractedText, yearParam);
       setProcessingProgress(100);
       
       if (transactions.length === 0) {

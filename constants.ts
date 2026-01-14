@@ -8,6 +8,9 @@ export const EXPENSE_CATEGORIES = [
   { value: 'Lazer', label: 'Lazer' },
   { value: 'Saude', label: 'Saude' },
   { value: 'Educacao', label: 'Educacao' },
+  { value: 'Assinaturas', label: 'Assinaturas' },
+  { value: 'Compras', label: 'Compras' },
+  { value: 'Contas', label: 'Contas' },
   { value: 'Outros', label: 'Outros' },
 ] as const;
 

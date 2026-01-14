@@ -1,5 +1,16 @@
 import initSqlJs, { Database } from 'sql.js';
-import { Transaction, TransactionType, Patrimonio, PatrimonioHistory } from '../types';
+import {
+  Transaction,
+  TransactionType,
+  Patrimonio,
+  PatrimonioHistory,
+  Recorrencia,
+  RecurrenceFrequency,
+  Orcamento,
+  OrcamentoWithSpending,
+  Meta,
+  MetaWithProgress,
+} from '../types';
 
 const DB_STORAGE_KEY = 'gastos_io_db';
 
@@ -39,6 +50,50 @@ const rowToPatrimonioHistory = (row: any[]): PatrimonioHistory => ({
   value: row[1] as number,
   createdAt: row[2] as string,
   note: row[3] as string | undefined,
+});
+
+/**
+ * Maps a database row to a Recorrencia object
+ */
+const rowToRecorrencia = (row: any[]): Recorrencia => ({
+  id: row[0] as string,
+  description: row[1] as string,
+  category: row[2] as string,
+  amount: row[3] as number,
+  type: row[4] as TransactionType,
+  frequency: row[5] as RecurrenceFrequency,
+  dayOfMonth: row[6] as number,
+  isActive: Boolean(row[7]),
+  startDate: row[8] as string,
+  endDate: row[9] as string | undefined,
+  lastGeneratedDate: row[10] as string | undefined,
+  createdAt: row[11] as string,
+});
+
+/**
+ * Maps a database row to an Orcamento object
+ */
+const rowToOrcamento = (row: any[]): Orcamento => ({
+  id: row[0] as string,
+  category: row[1] as string,
+  monthlyLimit: row[2] as number,
+  alertThreshold: row[3] as number,
+  month: row[4] as string,
+  createdAt: row[5] as string,
+});
+
+/**
+ * Maps a database row to a Meta object
+ */
+const rowToMeta = (row: any[]): Meta => ({
+  id: row[0] as string,
+  name: row[1] as string,
+  targetAmount: row[2] as number,
+  currentAmount: row[3] as number,
+  deadline: row[4] as string | undefined,
+  isCompleted: Boolean(row[5]),
+  createdAt: row[6] as string,
+  completedAt: row[7] as string | undefined,
 });
 
 /**
@@ -103,6 +158,48 @@ export const initDatabase = async (): Promise<Database> => {
       value REAL NOT NULL,
       createdAt TEXT NOT NULL,
       note TEXT
+    );
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS recorrencias (
+      id TEXT PRIMARY KEY,
+      description TEXT NOT NULL,
+      category TEXT NOT NULL,
+      amount REAL NOT NULL,
+      type TEXT NOT NULL,
+      frequency TEXT NOT NULL,
+      dayOfMonth INTEGER NOT NULL,
+      isActive INTEGER NOT NULL DEFAULT 1,
+      startDate TEXT NOT NULL,
+      endDate TEXT,
+      lastGeneratedDate TEXT,
+      createdAt TEXT NOT NULL
+    );
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS orcamentos (
+      id TEXT PRIMARY KEY,
+      category TEXT NOT NULL,
+      monthlyLimit REAL NOT NULL,
+      alertThreshold REAL NOT NULL DEFAULT 0.8,
+      month TEXT NOT NULL,
+      createdAt TEXT NOT NULL,
+      UNIQUE(category, month)
+    );
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS metas (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      targetAmount REAL NOT NULL,
+      currentAmount REAL NOT NULL DEFAULT 0,
+      deadline TEXT,
+      isCompleted INTEGER NOT NULL DEFAULT 0,
+      createdAt TEXT NOT NULL,
+      completedAt TEXT
     );
   `);
 
@@ -470,13 +567,465 @@ export const searchTransactions = async (searchTerm: string): Promise<Transactio
   const database = await ensureDb();
 
   const result = database.exec(
-    `SELECT * FROM transactions 
+    `SELECT * FROM transactions
      WHERE description LIKE ?
      ORDER BY date DESC`,
     [`%${searchTerm}%`]
   );
 
   return extractResults(result, rowToTransaction);
+};
+
+// ============================================================
+// RECORRÊNCIAS CRUD
+// ============================================================
+
+export const addRecorrencia = async (
+  recorrencia: Omit<Recorrencia, 'id' | 'createdAt' | 'lastGeneratedDate'>
+): Promise<Recorrencia> => {
+  const database = await ensureDb();
+
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  const newRecorrencia: Recorrencia = {
+    id,
+    ...recorrencia,
+    lastGeneratedDate: undefined,
+    createdAt,
+  };
+
+  database.run(
+    `INSERT INTO recorrencias (id, description, category, amount, type, frequency, dayOfMonth, isActive, startDate, endDate, lastGeneratedDate, createdAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      newRecorrencia.id,
+      newRecorrencia.description,
+      newRecorrencia.category,
+      newRecorrencia.amount,
+      newRecorrencia.type,
+      newRecorrencia.frequency,
+      newRecorrencia.dayOfMonth,
+      newRecorrencia.isActive ? 1 : 0,
+      newRecorrencia.startDate,
+      newRecorrencia.endDate || null,
+      newRecorrencia.lastGeneratedDate || null,
+      newRecorrencia.createdAt,
+    ]
+  );
+
+  saveToLocalStorage();
+  return newRecorrencia;
+};
+
+export const getAllRecorrencias = async (): Promise<Recorrencia[]> => {
+  const database = await ensureDb();
+  const result = database.exec('SELECT * FROM recorrencias ORDER BY createdAt DESC');
+  return extractResults(result, rowToRecorrencia);
+};
+
+export const getActiveRecorrencias = async (): Promise<Recorrencia[]> => {
+  const database = await ensureDb();
+  const result = database.exec('SELECT * FROM recorrencias WHERE isActive = 1 ORDER BY dayOfMonth ASC');
+  return extractResults(result, rowToRecorrencia);
+};
+
+export const updateRecorrencia = async (recorrencia: Recorrencia): Promise<Recorrencia> => {
+  const database = await ensureDb();
+
+  database.run(
+    `UPDATE recorrencias
+     SET description = ?, category = ?, amount = ?, type = ?, frequency = ?, dayOfMonth = ?, isActive = ?, startDate = ?, endDate = ?, lastGeneratedDate = ?
+     WHERE id = ?`,
+    [
+      recorrencia.description,
+      recorrencia.category,
+      recorrencia.amount,
+      recorrencia.type,
+      recorrencia.frequency,
+      recorrencia.dayOfMonth,
+      recorrencia.isActive ? 1 : 0,
+      recorrencia.startDate,
+      recorrencia.endDate || null,
+      recorrencia.lastGeneratedDate || null,
+      recorrencia.id,
+    ]
+  );
+
+  saveToLocalStorage();
+  return recorrencia;
+};
+
+export const toggleRecorrenciaActive = async (id: string): Promise<void> => {
+  const database = await ensureDb();
+  database.run('UPDATE recorrencias SET isActive = NOT isActive WHERE id = ?', [id]);
+  saveToLocalStorage();
+};
+
+export const deleteRecorrencia = async (id: string): Promise<void> => {
+  const database = await ensureDb();
+  database.run('DELETE FROM recorrencias WHERE id = ?', [id]);
+  saveToLocalStorage();
+};
+
+export const processRecorrencias = async (): Promise<Transaction[]> => {
+  const recorrencias = await getActiveRecorrencias();
+  const generatedTransactions: Transaction[] = [];
+  const today = new Date();
+  const currentYear = today.getFullYear();
+  const currentMonth = today.getMonth();
+  const currentDay = today.getDate();
+
+  for (const rec of recorrencias) {
+    // Check if endDate has passed
+    if (rec.endDate && new Date(rec.endDate) < today) {
+      continue;
+    }
+
+    // Check if startDate is in the future
+    if (new Date(rec.startDate) > today) {
+      continue;
+    }
+
+    // Calculate the expected date for this month
+    const expectedDay = Math.min(rec.dayOfMonth, new Date(currentYear, currentMonth + 1, 0).getDate());
+    const expectedDateThisMonth = new Date(currentYear, currentMonth, expectedDay);
+    const expectedDateStr = expectedDateThisMonth.toISOString().split('T')[0];
+
+    // Check if we already generated for this month
+    if (rec.lastGeneratedDate) {
+      const lastGenDate = new Date(rec.lastGeneratedDate);
+      if (lastGenDate.getFullYear() === currentYear && lastGenDate.getMonth() === currentMonth) {
+        continue;
+      }
+    }
+
+    // Only generate if the day has arrived
+    if (currentDay >= expectedDay) {
+      const newTransaction = await addTransaction({
+        date: expectedDateStr,
+        description: rec.description,
+        category: rec.category,
+        amount: rec.amount,
+        type: rec.type,
+      });
+
+      generatedTransactions.push(newTransaction);
+
+      await updateRecorrencia({
+        ...rec,
+        lastGeneratedDate: expectedDateStr,
+      });
+    }
+  }
+
+  return generatedTransactions;
+};
+
+export const getUpcomingRecorrencias = async (): Promise<{ recorrencia: Recorrencia; nextDate: string }[]> => {
+  const recorrencias = await getActiveRecorrencias();
+  const today = new Date();
+  const upcoming: { recorrencia: Recorrencia; nextDate: string }[] = [];
+
+  for (const rec of recorrencias) {
+    if (rec.endDate && new Date(rec.endDate) < today) {
+      continue;
+    }
+
+    const currentYear = today.getFullYear();
+    const currentMonth = today.getMonth();
+    const currentDay = today.getDate();
+
+    let nextYear = currentYear;
+    let nextMonth = currentMonth;
+
+    // Check if we already generated for this month
+    if (rec.lastGeneratedDate) {
+      const lastGenDate = new Date(rec.lastGeneratedDate);
+      if (lastGenDate.getFullYear() === currentYear && lastGenDate.getMonth() === currentMonth) {
+        // Already generated this month, next is next month
+        nextMonth++;
+        if (nextMonth > 11) {
+          nextMonth = 0;
+          nextYear++;
+        }
+      }
+    } else if (currentDay > rec.dayOfMonth) {
+      // Day already passed and not generated, next is next month
+      nextMonth++;
+      if (nextMonth > 11) {
+        nextMonth = 0;
+        nextYear++;
+      }
+    }
+
+    const daysInMonth = new Date(nextYear, nextMonth + 1, 0).getDate();
+    const nextDay = Math.min(rec.dayOfMonth, daysInMonth);
+    let nextDateObj = new Date(nextYear, nextMonth, nextDay);
+
+    // Verificar se a data calculada é anterior ao startDate
+    const startDateObj = new Date(rec.startDate + 'T12:00:00');
+    if (nextDateObj < startDateObj) {
+      const startYear = startDateObj.getFullYear();
+      const startMonth = startDateObj.getMonth();
+      const daysInStartMonth = new Date(startYear, startMonth + 1, 0).getDate();
+      const adjustedDay = Math.min(rec.dayOfMonth, daysInStartMonth);
+
+      // Se o dia do mês já passou no mês de início, ir para o próximo mês
+      if (adjustedDay < startDateObj.getDate()) {
+        const nextStartMonth = startMonth + 1;
+        if (nextStartMonth > 11) {
+          nextDateObj = new Date(startYear + 1, 0, Math.min(rec.dayOfMonth, 31));
+        } else {
+          const daysInNextMonth = new Date(startYear, nextStartMonth + 1, 0).getDate();
+          nextDateObj = new Date(startYear, nextStartMonth, Math.min(rec.dayOfMonth, daysInNextMonth));
+        }
+      } else {
+        nextDateObj = new Date(startYear, startMonth, adjustedDay);
+      }
+    }
+
+    const nextDate = nextDateObj.toISOString().split('T')[0];
+
+    upcoming.push({ recorrencia: rec, nextDate });
+  }
+
+  return upcoming.sort((a, b) => a.nextDate.localeCompare(b.nextDate));
+};
+
+// ============================================================
+// ORÇAMENTOS CRUD
+// ============================================================
+
+export const addOrcamento = async (
+  orcamento: Omit<Orcamento, 'id' | 'createdAt'>
+): Promise<Orcamento> => {
+  const database = await ensureDb();
+
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  const newOrcamento: Orcamento = { id, ...orcamento, createdAt };
+
+  database.run(
+    `INSERT OR REPLACE INTO orcamentos (id, category, monthlyLimit, alertThreshold, month, createdAt)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [
+      newOrcamento.id,
+      newOrcamento.category,
+      newOrcamento.monthlyLimit,
+      newOrcamento.alertThreshold,
+      newOrcamento.month,
+      newOrcamento.createdAt,
+    ]
+  );
+
+  saveToLocalStorage();
+  return newOrcamento;
+};
+
+export const getOrcamentosByMonth = async (month: string): Promise<Orcamento[]> => {
+  const database = await ensureDb();
+  const result = database.exec('SELECT * FROM orcamentos WHERE month = ? ORDER BY category ASC', [month]);
+  return extractResults(result, rowToOrcamento);
+};
+
+export const getOrcamento = async (category: string, month: string): Promise<Orcamento | null> => {
+  const database = await ensureDb();
+  const result = database.exec(
+    'SELECT * FROM orcamentos WHERE category = ? AND month = ?',
+    [category, month]
+  );
+
+  if (result.length === 0 || result[0].values.length === 0) {
+    return null;
+  }
+
+  return rowToOrcamento(result[0].values[0]);
+};
+
+export const updateOrcamento = async (orcamento: Orcamento): Promise<Orcamento> => {
+  const database = await ensureDb();
+
+  database.run(
+    `UPDATE orcamentos SET category = ?, monthlyLimit = ?, alertThreshold = ?, month = ? WHERE id = ?`,
+    [orcamento.category, orcamento.monthlyLimit, orcamento.alertThreshold, orcamento.month, orcamento.id]
+  );
+
+  saveToLocalStorage();
+  return orcamento;
+};
+
+export const deleteOrcamento = async (id: string): Promise<void> => {
+  const database = await ensureDb();
+  database.run('DELETE FROM orcamentos WHERE id = ?', [id]);
+  saveToLocalStorage();
+};
+
+export const getCurrentMonthOrcamentosWithSpending = async (): Promise<OrcamentoWithSpending[]> => {
+  const now = new Date();
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+  const orcamentos = await getOrcamentosByMonth(month);
+  const categorySpending = await getCurrentMonthByCategory();
+
+  return orcamentos.map((orc) => {
+    const spending = categorySpending.find(
+      (cs) => cs.category === orc.category && cs.type === 'EXPENSE'
+    );
+    const spent = spending?.total || 0;
+    const remaining = orc.monthlyLimit - spent;
+    const percentUsed = orc.monthlyLimit > 0 ? spent / orc.monthlyLimit : 0;
+
+    return {
+      ...orc,
+      spent,
+      remaining,
+      percentUsed,
+      isOverBudget: percentUsed >= 1,
+      isNearLimit: percentUsed >= orc.alertThreshold && percentUsed < 1,
+    };
+  });
+};
+
+export const copyOrcamentosFromPreviousMonth = async (): Promise<Orcamento[]> => {
+  const now = new Date();
+  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+  const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+
+  const prevOrcamentos = await getOrcamentosByMonth(prevMonth);
+  const newOrcamentos: Orcamento[] = [];
+
+  for (const orc of prevOrcamentos) {
+    const existing = await getOrcamento(orc.category, currentMonth);
+    if (!existing) {
+      const newOrc = await addOrcamento({
+        category: orc.category,
+        monthlyLimit: orc.monthlyLimit,
+        alertThreshold: orc.alertThreshold,
+        month: currentMonth,
+      });
+      newOrcamentos.push(newOrc);
+    }
+  }
+
+  return newOrcamentos;
+};
+
+// ============================================================
+// METAS CRUD
+// ============================================================
+
+export const addMeta = async (
+  meta: Omit<Meta, 'id' | 'createdAt' | 'completedAt'>
+): Promise<Meta> => {
+  const database = await ensureDb();
+
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  const newMeta: Meta = { id, ...meta, createdAt, completedAt: undefined };
+
+  database.run(
+    `INSERT INTO metas (id, name, targetAmount, currentAmount, deadline, isCompleted, createdAt, completedAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      newMeta.id,
+      newMeta.name,
+      newMeta.targetAmount,
+      newMeta.currentAmount,
+      newMeta.deadline || null,
+      newMeta.isCompleted ? 1 : 0,
+      newMeta.createdAt,
+      newMeta.completedAt || null,
+    ]
+  );
+
+  saveToLocalStorage();
+  return newMeta;
+};
+
+export const getAllMetas = async (): Promise<Meta[]> => {
+  const database = await ensureDb();
+  const result = database.exec('SELECT * FROM metas ORDER BY createdAt DESC');
+  return extractResults(result, rowToMeta);
+};
+
+export const getActiveMetas = async (): Promise<Meta[]> => {
+  const database = await ensureDb();
+  const result = database.exec('SELECT * FROM metas WHERE isCompleted = 0 ORDER BY deadline ASC');
+  return extractResults(result, rowToMeta);
+};
+
+export const updateMeta = async (meta: Meta): Promise<Meta> => {
+  const database = await ensureDb();
+
+  database.run(
+    `UPDATE metas SET name = ?, targetAmount = ?, currentAmount = ?, deadline = ?, isCompleted = ?, completedAt = ? WHERE id = ?`,
+    [
+      meta.name,
+      meta.targetAmount,
+      meta.currentAmount,
+      meta.deadline || null,
+      meta.isCompleted ? 1 : 0,
+      meta.completedAt || null,
+      meta.id,
+    ]
+  );
+
+  saveToLocalStorage();
+  return meta;
+};
+
+export const addMetaContribution = async (id: string, amount: number): Promise<Meta> => {
+  const database = await ensureDb();
+  const result = database.exec('SELECT * FROM metas WHERE id = ?', [id]);
+
+  if (result.length === 0 || result[0].values.length === 0) {
+    throw new Error('Meta não encontrada.');
+  }
+
+  const meta = rowToMeta(result[0].values[0]);
+  const newAmount = meta.currentAmount + amount;
+  const isCompleted = newAmount >= meta.targetAmount;
+
+  const updatedMeta: Meta = {
+    ...meta,
+    currentAmount: newAmount,
+    isCompleted,
+    completedAt: isCompleted ? new Date().toISOString() : undefined,
+  };
+
+  return updateMeta(updatedMeta);
+};
+
+export const deleteMeta = async (id: string): Promise<void> => {
+  const database = await ensureDb();
+  database.run('DELETE FROM metas WHERE id = ?', [id]);
+  saveToLocalStorage();
+};
+
+export const getMetasWithProgress = async (): Promise<MetaWithProgress[]> => {
+  const metas = await getAllMetas();
+  const today = new Date();
+
+  return metas.map((meta) => {
+    const percentComplete = meta.targetAmount > 0 ? (meta.currentAmount / meta.targetAmount) * 100 : 0;
+    const amountRemaining = Math.max(0, meta.targetAmount - meta.currentAmount);
+
+    let daysRemaining: number | undefined;
+    if (meta.deadline) {
+      const deadline = new Date(meta.deadline);
+      const diffTime = deadline.getTime() - today.getTime();
+      daysRemaining = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    }
+
+    return {
+      ...meta,
+      percentComplete: Math.min(100, percentComplete),
+      amountRemaining,
+      daysRemaining,
+    };
+  });
 };
 
 // Debug exports for browser console

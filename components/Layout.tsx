@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Receipt, BarChart3, Settings, LogOut, Hexagon, ChevronLeft, ChevronRight, LucideIcon } from 'lucide-react';
+import { LayoutDashboard, Receipt, BarChart3, Settings, LogOut, Hexagon, ChevronLeft, ChevronRight, LucideIcon, Repeat, Target } from 'lucide-react';
 import { cn } from './ui/BrutalComponents';
 
 interface SidebarLinkProps {
@@ -68,6 +68,8 @@ export const Layout = ({ children }: { children?: React.ReactNode }) => {
         <nav className="flex-1 overflow-y-auto overflow-x-hidden">
           <SidebarLink to="/" icon={LayoutDashboard} label="Visão Geral" isCollapsed={isCollapsed} />
           <SidebarLink to="/transactions" icon={Receipt} label="Transações" isCollapsed={isCollapsed} />
+          <SidebarLink to="/recorrencias" icon={Repeat} label="Recorrencias" isCollapsed={isCollapsed} />
+          <SidebarLink to="/orcamentos" icon={Target} label="Orcamentos" isCollapsed={isCollapsed} />
           <SidebarLink to="/reports" icon={BarChart3} label="Relatórios" isCollapsed={isCollapsed} />
           <SidebarLink to="/settings" icon={Settings} label="Sistema" isCollapsed={isCollapsed} />
         </nav>

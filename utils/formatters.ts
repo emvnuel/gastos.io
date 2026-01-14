@@ -21,7 +21,11 @@ export const formatCurrency = (value: number): string => {
  * @returns Formatted string like "15/03/2024"
  */
 export const formatDate = (dateString: string): string => {
-  const date = new Date(dateString);
+  // Adiciona T12:00:00 para evitar problemas de fuso horário
+  // Quando a data é YYYY-MM-DD, o JS interpreta como meia-noite UTC,
+  // causando exibição do dia anterior em fusos negativos (ex: Brasil UTC-3)
+  const normalizedDate = dateString.includes('T') ? dateString : `${dateString}T12:00:00`;
+  const date = new Date(normalizedDate);
   return date.toLocaleDateString('pt-BR', {
     day: '2-digit',
     month: '2-digit',
@@ -35,7 +39,9 @@ export const formatDate = (dateString: string): string => {
  * @returns Formatted string like "15/03/2024 14:30"
  */
 export const formatDateTime = (dateString: string): string => {
-  const date = new Date(dateString);
+  // Adiciona T12:00:00 para evitar problemas de fuso horário
+  const normalizedDate = dateString.includes('T') ? dateString : `${dateString}T12:00:00`;
+  const date = new Date(normalizedDate);
   return date.toLocaleDateString('pt-BR', {
     day: '2-digit',
     month: '2-digit',

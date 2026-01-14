@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { BrutalCard, BrutalInput, BrutalButton, BrutalSelect } from '../components/ui/BrutalComponents';
 import { Search, Filter, Trash2, Plus, Upload, Pencil } from 'lucide-react';
 import { useTransactions } from '../contexts/TransactionsContext';
@@ -6,6 +6,7 @@ import { Transaction, TransactionType } from '../types';
 import { AddTransactionModal, EditTransactionModal } from '../components/TransactionFormModal';
 import { ImportPDFModal } from '../components/ImportPDFModal';
 import { formatDate } from '../utils/formatters';
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../constants';
 
 type FilterType = 'all' | 'income' | 'expense';
 
@@ -19,13 +20,15 @@ export const Transactions = () => {
     const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
     const [deletingId, setDeletingId] = useState<string | null>(null);
     const [selectedMonth, setSelectedMonth] = useState<string>('all');
+    const [selectedCategory, setSelectedCategory] = useState<string>('all');
 
     // Extrair meses únicos das transações
     const monthOptions = React.useMemo(() => {
         const monthsSet = new Map<string, string>();
         
         transactions.forEach((t) => {
-            const date = new Date(t.date);
+            // Adiciona T12:00:00 para evitar problemas de fuso horário
+            const date = new Date(`${t.date}T12:00:00`);
             const year = date.getFullYear();
             const month = date.getMonth();
             const key = `${year}-${String(month + 1).padStart(2, '0')}`;
@@ -45,6 +48,30 @@ export const Transactions = () => {
 
         return [{ value: 'all', label: 'Todos os meses' }, ...sortedMonths];
     }, [transactions]);
+
+    // Criar opções de categoria baseado no tipo de filtro selecionado
+    const categoryOptions = useMemo(() => {
+        let categories: { value: string; label: string }[] = [];
+
+        if (filter === 'expense') {
+            categories = EXPENSE_CATEGORIES.map(c => ({ value: c.value, label: c.label }));
+        } else if (filter === 'income') {
+            categories = INCOME_CATEGORIES.map(c => ({ value: c.value, label: c.label }));
+        } else {
+            // Quando "all", combinar categorias removendo duplicatas
+            const allCategories = [...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES];
+            const uniqueCategories = new Map<string, string>();
+            allCategories.forEach(c => uniqueCategories.set(c.value, c.label));
+            categories = Array.from(uniqueCategories.entries()).map(([value, label]) => ({ value, label }));
+        }
+
+        return [{ value: 'all', label: 'Todas as categorias' }, ...categories];
+    }, [filter]);
+
+    const handleFilterChange = (newFilter: FilterType) => {
+        setFilter(newFilter);
+        setSelectedCategory('all'); // Resetar categoria ao mudar tipo
+    };
 
     const handleEdit = (transaction: Transaction) => {
         setEditingTransaction(transaction);
@@ -77,10 +104,14 @@ export const Transactions = () => {
 
             // Filter by month
             if (selectedMonth !== 'all') {
-                const date = new Date(t.date);
+                // Adiciona T12:00:00 para evitar problemas de fuso horário
+                const date = new Date(`${t.date}T12:00:00`);
                 const transactionMonth = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
                 if (transactionMonth !== selectedMonth) return false;
             }
+
+            // Filter by category
+            if (selectedCategory !== 'all' && t.category !== selectedCategory) return false;
 
             // Filter by search term
             if (searchTerm) {
@@ -94,7 +125,7 @@ export const Transactions = () => {
 
             return true;
         })
-        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+        .sort((a, b) => new Date(`${b.date}T12:00:00`).getTime() - new Date(`${a.date}T12:00:00`).getTime());
 
     const filterOptions: { key: FilterType; label: string }[] = [
         { key: 'all', label: 'Todas Transacoes' },
@@ -207,12 +238,20 @@ export const Transactions = () => {
                                     onChange={(e) => setSelectedMonth(e.target.value)}
                                 />
                             </div>
+                            <div>
+                                <label className="font-bold uppercase text-xs mb-2 block">Categoria</label>
+                                <BrutalSelect
+                                    options={categoryOptions}
+                                    value={selectedCategory}
+                                    onChange={(e) => setSelectedCategory(e.target.value)}
+                                />
+                            </div>
                             <div className="border-t-2 border-brutal-border pt-4 space-y-3">
                                 {filterOptions.map((f) => (
                                     <label 
                                         key={f.key} 
                                         className="flex items-center gap-3 cursor-pointer group"
-                                        onClick={() => setFilter(f.key)}
+                                        onClick={() => handleFilterChange(f.key)}
                                     >
                                         <div className={`w-6 h-6 border-3 border-brutal-border flex items-center justify-center ${filter === f.key ? 'bg-black' : 'bg-white'}`}>
                                             {filter === f.key && <div className="w-3 h-3 bg-white" />}

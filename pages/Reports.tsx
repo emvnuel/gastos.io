@@ -15,6 +15,12 @@ interface ChartData {
 const WEEKDAYS = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB'];
 const MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
 
+// Helper para criar Date sem problemas de fuso horário
+const parseLocalDate = (dateString: string): Date => {
+  // Adiciona T12:00:00 para evitar que meia-noite UTC vire dia anterior
+  return new Date(`${dateString}T12:00:00`);
+};
+
 // Get data for the last 7 days
 const getWeeklyData = (transactions: Transaction[]): ChartData[] => {
   const today = new Date();
@@ -38,7 +44,7 @@ const getWeeklyData = (transactions: Transaction[]): ChartData[] => {
 
   // Aggregate transactions
   transactions.forEach((t) => {
-    const transactionDate = new Date(t.date);
+    const transactionDate = parseLocalDate(t.date);
     if (transactionDate >= sevenDaysAgo && transactionDate <= today) {
       const diffDays = Math.floor((transactionDate.getTime() - sevenDaysAgo.getTime()) / (1000 * 60 * 60 * 24));
       if (diffDays >= 0 && diffDays < 7) {
@@ -71,7 +77,7 @@ const getMonthlyData = (transactions: Transaction[]): ChartData[] => {
 
   // Aggregate transactions
   transactions.forEach((t) => {
-    const transactionDate = new Date(t.date);
+    const transactionDate = parseLocalDate(t.date);
     const monthsDiff = (today.getFullYear() - transactionDate.getFullYear()) * 12 + (today.getMonth() - transactionDate.getMonth());
     
     if (monthsDiff >= 0 && monthsDiff < 6) {
@@ -207,7 +213,7 @@ export const Reports = () => {
     if (transactions.length > 0 && totalExpenses > 0) {
       const expenses = transactions.filter(t => t.type === TransactionType.EXPENSE);
       if (expenses.length > 0) {
-        const dates = expenses.map(t => new Date(t.date).getTime());
+        const dates = expenses.map(t => parseLocalDate(t.date).getTime());
         const minDate = Math.min(...dates);
         const maxDate = Math.max(...dates);
         const daysDiff = Math.max(1, Math.ceil((maxDate - minDate) / (1000 * 60 * 60 * 24)) + 1);
@@ -221,7 +227,7 @@ export const Reports = () => {
     if (totalExpenses > 0 && balance > 0) {
       const expenses = transactions.filter(t => t.type === TransactionType.EXPENSE);
       if (expenses.length > 0) {
-        const dates = expenses.map(t => new Date(t.date).getTime());
+        const dates = expenses.map(t => parseLocalDate(t.date).getTime());
         const minDate = Math.min(...dates);
         const maxDate = Math.max(...dates);
         const monthsDiff = Math.max(1, Math.ceil((maxDate - minDate) / (1000 * 60 * 60 * 24 * 30)));

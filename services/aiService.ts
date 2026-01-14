@@ -4,10 +4,27 @@ import { EXPENSE_CATEGORY_NAMES, INCOME_CATEGORY_NAMES } from "../constants";
 
 const API_BASE_URL = "http://localhost:4141";
 const MODEL = "grok-code-fast-1";
+const VISION_MODEL = "gpt-4o"; // Modelo com suporte a imagens
+
+// Tipos para conteudo multimodal (Vision API)
+interface TextContent {
+  type: "text";
+  text: string;
+}
+
+interface ImageUrlContent {
+  type: "image_url";
+  image_url: {
+    url: string;
+    detail?: "auto" | "low" | "high";
+  };
+}
+
+type MessageContent = string | Array<TextContent | ImageUrlContent>;
 
 interface ChatCompletionMessage {
   role: "system" | "user" | "assistant";
-  content: string;
+  content: MessageContent;
 }
 
 interface ChatCompletionResponse {
@@ -45,7 +62,6 @@ const createChatCompletion = async (
 
 interface AnalyzeSpendingOptions {
   maxWords?: number;
-  patrimonio?: number;
 }
 
 /**
@@ -65,17 +81,16 @@ export const analyzeSpending = async (options?: AnalyzeSpendingOptions): Promise
   ).join('\n');
 
   const wordLimitInstruction = options?.maxWords ? ` Mantenha menos de ${options.maxWords} palavras.` : '';
-  const patrimonioInfo = options?.patrimonio !== undefined ? `\n\nPatrimonio Total: R$${options.patrimonio.toFixed(2)}` : '';
 
   try {
     const result = await createChatCompletion([
       {
         role: "system",
-        content: `Voce e um assistente financeiro brutalmente honesto. Seja direto, levemente sarcastico mas util. Foque em habitos de consumo e considere o patrimonio total se fornecido.${wordLimitInstruction} Responda em Portugues do Brasil.`
+        content: `Voce e um assistente financeiro brutalmente honesto. Seja direto, levemente sarcastico mas util. Foque em habitos de consumo.${wordLimitInstruction} Responda em Portugues do Brasil.`
       },
       {
         role: "user",
-        content: `Analise as seguintes transacoes financeiras do MES ATUAL e forneca um insight financeiro "Brutalmente Honesto".${patrimonioInfo}\n\nTransacoes do mes:\n${transactionSummary}`
+        content: `Analise as seguintes transacoes financeiras do MES ATUAL e forneca um insight financeiro "Brutalmente Honesto".\n\nTransacoes do mes:\n${transactionSummary}`
       }
     ]);
 
@@ -110,15 +125,9 @@ export const suggestBudget = async (income: number, expenses: number): Promise<a
 };
 
 /**
- * Extrai transacoes de texto raw (extraido via OCR ou copiado)
- * @param rawText - Texto extraido do documento
- * @param referenceYear - Ano de referencia para transacoes (opcional, extraido do documento se nao informado)
- * @returns Array de transacoes extraidas
+ * Gera o prompt do sistema para extracao de transacoes
  */
-export const extractTransactionsFromText = async (
-  rawText: string,
-  referenceYear?: number
-): Promise<ExtractedTransaction[]> => {
+const getExtractionSystemPrompt = (referenceYear?: number): string => {
   const yearInstruction = referenceYear 
     ? `Use o ano ${referenceYear} para TODAS as transacoes, ignorando qualquer ano diferente que apareça no documento.`
     : `IMPORTANTE sobre o ANO:
@@ -128,8 +137,8 @@ export const extractTransactionsFromText = async (
   - Se nao encontrar ano algum no documento, use o ano atual (${new Date().getFullYear()})
   - NUNCA assuma que todas as transacoes sao do ano atual se o documento indicar outro ano`;
 
-  const systemPrompt = `Voce e um especialista em extrair transacoes financeiras de texto de extratos bancarios.
-Analise o texto fornecido (extraido de extrato bancario, fatura de cartao, etc) e extraia as transacoes REAIS.
+  return `Voce e um especialista em extrair transacoes financeiras de extratos bancarios e faturas de cartao.
+Analise o conteudo fornecido (texto ou imagem de extrato bancario, fatura de cartao, recibo, etc) e extraia as transacoes REAIS.
 
 Para cada transacao, identifique:
 - date: Data no formato YYYY-MM-DD
@@ -167,7 +176,7 @@ NAO inclua como transacoes:
 - INCOME: depositos, transferencias recebidas, creditos, estornos, cashback, rendimentos
 
 === QUALIDADE DA EXTRACAO ===
-- Limpe a descricao removendo caracteres estranhos de OCR
+- Limpe a descricao removendo caracteres estranhos
 - Use confidence baixa (< 0.7) se houver incerteza sobre valor ou tipo
 - Se nao conseguir determinar se e receita ou despesa, use EXPENSE como padrao
 - Valores zerados ou negativos devem ser ignorados
@@ -187,6 +196,67 @@ Formato de resposta:
     }
   ]
 }`;
+};
+
+/**
+ * Processa o resultado da IA e retorna transacoes validadas
+ */
+const parseAndValidateTransactions = (result: string): ExtractedTransaction[] => {
+  const parsed = JSON.parse(result || '{"transactions": []}');
+  
+  // Map raw transactions
+  const rawTransactions: ExtractedTransaction[] = (parsed.transactions || []).map(
+    (t: any, index: number) => ({
+      id: `extracted-${Date.now()}-${index}`,
+      selected: true,
+      date: t.date || new Date().toISOString().split('T')[0],
+      description: (t.description || 'Transacao sem descricao').trim(),
+      category: t.category || 'Outros',
+      amount: Math.abs(Number(t.amount) || 0),
+      type: t.type === 'INCOME' ? TransactionType.INCOME : TransactionType.EXPENSE,
+      confidence: t.confidence || 0.5
+    })
+  );
+
+  // Filter out invalid transactions (zero/negative amounts, empty descriptions)
+  const validTransactions = rawTransactions.filter(t => 
+    t.amount > 0 && 
+    t.description.length > 0 &&
+    t.description.toLowerCase() !== 'transacao sem descricao'
+  );
+
+  // Remove duplicates (same date + similar description + same amount)
+  const seen = new Set<string>();
+  const deduplicatedTransactions = validTransactions.filter(t => {
+    // Normalize description for comparison (remove spaces, lowercase)
+    const normalizedDesc = t.description.toLowerCase().replace(/\s+/g, '');
+    const key = `${t.date}-${normalizedDesc}-${t.amount.toFixed(2)}`;
+    
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+
+  // Reassign IDs after deduplication
+  return deduplicatedTransactions.map((t, index) => ({
+    ...t,
+    id: `extracted-${Date.now()}-${index}`
+  }));
+};
+
+/**
+ * Extrai transacoes de texto raw (extraido via OCR ou copiado)
+ * @param rawText - Texto extraido do documento
+ * @param referenceYear - Ano de referencia para transacoes (opcional, extraido do documento se nao informado)
+ * @returns Array de transacoes extraidas
+ */
+export const extractTransactionsFromText = async (
+  rawText: string,
+  referenceYear?: number
+): Promise<ExtractedTransaction[]> => {
+  const systemPrompt = getExtractionSystemPrompt(referenceYear);
 
   try {
     const result = await createChatCompletion(
@@ -203,52 +273,106 @@ Formato de resposta:
       { type: "json_object" }
     );
 
-    const parsed = JSON.parse(result || '{"transactions": []}');
-    
-    // Map raw transactions
-    const rawTransactions: ExtractedTransaction[] = (parsed.transactions || []).map(
-      (t: any, index: number) => ({
-        id: `extracted-${Date.now()}-${index}`,
-        selected: true,
-        date: t.date || new Date().toISOString().split('T')[0],
-        description: (t.description || 'Transacao sem descricao').trim(),
-        category: t.category || 'Outros',
-        amount: Math.abs(Number(t.amount) || 0),
-        type: t.type === 'INCOME' ? TransactionType.INCOME : TransactionType.EXPENSE,
-        confidence: t.confidence || 0.5
-      })
-    );
-
-    // Filter out invalid transactions (zero/negative amounts, empty descriptions)
-    const validTransactions = rawTransactions.filter(t => 
-      t.amount > 0 && 
-      t.description.length > 0 &&
-      t.description.toLowerCase() !== 'transacao sem descricao'
-    );
-
-    // Remove duplicates (same date + similar description + same amount)
-    const seen = new Set<string>();
-    const deduplicatedTransactions = validTransactions.filter(t => {
-      // Normalize description for comparison (remove spaces, lowercase)
-      const normalizedDesc = t.description.toLowerCase().replace(/\s+/g, '');
-      const key = `${t.date}-${normalizedDesc}-${t.amount.toFixed(2)}`;
-      
-      if (seen.has(key)) {
-        return false;
-      }
-      seen.add(key);
-      return true;
-    });
-
-    // Reassign IDs after deduplication
-    const transactions = deduplicatedTransactions.map((t, index) => ({
-      ...t,
-      id: `extracted-${Date.now()}-${index}`
-    }));
-
-    return transactions;
+    return parseAndValidateTransactions(result);
   } catch (error) {
     console.error("Text Extraction Error:", error);
     throw new Error("Nao foi possivel extrair transacoes do texto. Verifique se o conteudo e valido.");
   }
+};
+
+/**
+ * Extrai transacoes de uma imagem usando Vision AI
+ * @param imageBase64 - Imagem em formato base64 (data:image/...;base64,...)
+ * @param referenceYear - Ano de referencia para transacoes (opcional)
+ * @returns Array de transacoes extraidas
+ */
+export const extractTransactionsFromImage = async (
+  imageBase64: string,
+  referenceYear?: number
+): Promise<ExtractedTransaction[]> => {
+  const systemPrompt = getExtractionSystemPrompt(referenceYear);
+
+  try {
+    const result = await createChatCompletion(
+      [
+        {
+          role: "system",
+          content: systemPrompt
+        },
+        {
+          role: "user",
+          content: [
+            {
+              type: "image_url",
+              image_url: {
+                url: imageBase64,
+                detail: "high" // Alta qualidade para melhor leitura de extratos
+              }
+            },
+            {
+              type: "text",
+              text: "Extraia todas as transacoes desta imagem de extrato bancario ou fatura de cartao."
+            }
+          ]
+        }
+      ],
+      { type: "json_object" },
+      VISION_MODEL
+    );
+
+    return parseAndValidateTransactions(result);
+  } catch (error) {
+    console.error("Vision Extraction Error:", error);
+    throw new Error("Nao foi possivel extrair transacoes da imagem via Vision AI.");
+  }
+};
+
+/**
+ * Extrai transacoes de multiplas imagens (ex: PDF com varias paginas)
+ * @param images - Array de imagens em formato base64
+ * @param referenceYear - Ano de referencia para transacoes (opcional)
+ * @param onProgress - Callback para acompanhar o progresso
+ * @returns Array de transacoes extraidas (combinadas e deduplicadas)
+ */
+export const extractTransactionsFromMultipleImages = async (
+  images: string[],
+  referenceYear?: number,
+  onProgress?: (progress: { current: number; total: number; status: string }) => void
+): Promise<ExtractedTransaction[]> => {
+  const allTransactions: ExtractedTransaction[] = [];
+
+  for (let i = 0; i < images.length; i++) {
+    onProgress?.({
+      current: i + 1,
+      total: images.length,
+      status: `Analisando pagina ${i + 1} de ${images.length} com Vision AI...`
+    });
+
+    try {
+      const pageTransactions = await extractTransactionsFromImage(images[i], referenceYear);
+      allTransactions.push(...pageTransactions);
+    } catch (error) {
+      console.warn(`Falha ao processar pagina ${i + 1}:`, error);
+      // Continua processando outras paginas mesmo se uma falhar
+    }
+  }
+
+  // Deduplica transacoes entre paginas
+  const seen = new Set<string>();
+  const deduplicatedTransactions = allTransactions.filter(t => {
+    const normalizedDesc = t.description.toLowerCase().replace(/\s+/g, '');
+    const key = `${t.date}-${normalizedDesc}-${t.amount.toFixed(2)}`;
+    
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+
+  // Reassign IDs
+  return deduplicatedTransactions.map((t, index) => ({
+    ...t,
+    id: `extracted-${Date.now()}-${index}`
+  }));
 };
