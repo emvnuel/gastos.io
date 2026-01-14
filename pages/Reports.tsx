@@ -621,23 +621,23 @@ export const Reports = () => {
                 </span>
               </div>
 
-              {/* Card 2: Top Category */}
-              <div className="bg-brutal-negative text-white border-3 border-brutal-border p-6 shadow-hard flex flex-col justify-between h-40">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold uppercase tracking-widest text-sm opacity-60">
-                    Maior Gasto
-                  </span>
-                  <TrendingUp size={20} className="opacity-60" />
-                </div>
-                <div>
-                  <span className="text-3xl font-black tracking-tighter block">
-                    {categoryMetrics?.topCategory?.category || 'N/A'}
-                  </span>
-                  <p className="text-xs font-mono mt-1 opacity-80">
-                    R$ {categoryMetrics?.topCategory?.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                  </p>
-                </div>
-              </div>
+               {/* Card 2: Top Category */}
+               <div className="bg-white text-black border-3 border-brutal-border p-6 shadow-hard flex flex-col justify-between h-40">
+                 <div className="flex items-center justify-between">
+                   <span className="font-bold uppercase tracking-widest text-sm opacity-60">
+                     Maior Gasto
+                   </span>
+                   <TrendingUp size={20} className="opacity-60" style={{ color: '#dc2626' }} />
+                 </div>
+                 <div>
+                   <span className="text-3xl font-black tracking-tighter block text-brutal-negative">
+                     {categoryMetrics?.topCategory?.category || 'N/A'}
+                   </span>
+                   <p className="text-xs font-mono mt-1 opacity-80">
+                     R$ {categoryMetrics?.topCategory?.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                   </p>
+                 </div>
+               </div>
 
               {/* Card 3: Average per Category */}
               <div className="bg-brutal-muted text-black border-3 border-brutal-border p-6 shadow-hard flex flex-col justify-between h-40">
