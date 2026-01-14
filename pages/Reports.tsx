@@ -669,7 +669,7 @@ export const Reports = () => {
             {/* Charts Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
               {/* Pie Chart */}
-              <BrutalCard title="Distribuição por Categoria">
+              <BrutalCard title="Distribuição por Categoria" subtitle="Gastos do mês atual por categoria">
                 <div className="h-[300px] w-full font-mono text-xs">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
@@ -707,7 +707,7 @@ export const Reports = () => {
               </BrutalCard>
 
               {/* Line Chart - Trends */}
-              <BrutalCard title="Evolução Mensal (Top 5)">
+               <BrutalCard title="Evolução Mensal (Top 5)" subtitle="Tendência de gastos dos últimos 6 meses">
                 <div className="h-[300px] w-full font-mono text-xs">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={trendData} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
@@ -745,63 +745,6 @@ export const Reports = () => {
                 </div>
               </BrutalCard>
             </div>
-
-            {/* Detailed Table */}
-            <BrutalCard title="Detalhamento Completo" noPadding>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[600px]">
-                  <thead>
-                    <tr className="bg-brutal-muted border-b-3 border-brutal-border">
-                      <th className="text-left p-4 font-bold uppercase tracking-wider text-xs">
-                        Categoria
-                      </th>
-                      <th className="text-right p-4 font-bold uppercase tracking-wider text-xs">
-                        Valor
-                      </th>
-                      <th className="text-right p-4 font-bold uppercase tracking-wider text-xs">
-                        %
-                      </th>
-                      <th className="text-right p-4 font-bold uppercase tracking-wider text-xs">
-                        Qtd
-                      </th>
-                      <th className="text-right p-4 font-bold uppercase tracking-wider text-xs">
-                        Média
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {categoryData.map((item) => (
-                      <tr 
-                        key={item.category} 
-                        className="border-b-3 border-brutal-border hover:bg-brutal-muted transition-colors"
-                      >
-                        <td className="p-4 font-mono text-sm font-bold">
-                          <div className="flex items-center gap-2">
-                            <div 
-                              className="w-4 h-4 border-2 border-black" 
-                              style={{ backgroundColor: CATEGORY_COLORS[item.category] || '#6b7280' }}
-                            />
-                            {item.category}
-                          </div>
-                        </td>
-                        <td className="p-4 font-mono text-sm text-right">
-                          R$ {item.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                        </td>
-                        <td className="p-4 font-mono text-sm text-right">
-                          {item.percentage.toFixed(1)}%
-                        </td>
-                        <td className="p-4 font-mono text-sm text-right">
-                          {item.count}
-                        </td>
-                        <td className="p-4 font-mono text-sm text-right text-gray-600">
-                          R$ {(item.amount / item.count).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </BrutalCard>
           </>
         )}
       </section>

@@ -7,13 +7,26 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 // --- CARD ---
-export const BrutalCard = ({ children, className, title, noPadding = false }: { children?: React.ReactNode, className?: string, title?: string, noPadding?: boolean }) => {
+export const BrutalCard = ({ children, className, title, subtitle, noPadding = false, decorated = false }: { children?: React.ReactNode, className?: string, title?: string, subtitle?: string, noPadding?: boolean, decorated?: boolean }) => {
   return (
-    <div className={cn("bg-white border-3 border-brutal-border shadow-hard transition-transform hover:translate-x-[-2px] hover:translate-y-[-2px] hover:shadow-hard-lg", className)}>
+    <div className={cn(
+      "bg-white border-3 border-brutal-border shadow-hard transition-all duration-200 ease-out",
+      "hover:translate-x-[-4px] hover:translate-y-[-4px] hover:shadow-hard-lg",
+      "active:translate-x-0 active:translate-y-0 active:shadow-hard",
+      decorated && "relative corner-marks",
+      className
+    )}>
       {title && (
         <div className="border-b-3 border-brutal-border bg-brutal-muted px-4 py-3 flex justify-between items-center">
-          <h3 className="font-bold uppercase tracking-wider text-sm">{title}</h3>
-          <div className="w-3 h-3 bg-black rounded-full" />
+          <div className="flex-1">
+            <h3 className="font-bold uppercase tracking-wider text-sm">{title}</h3>
+            {subtitle && <p className="text-xs text-brutal-muted mt-1">{subtitle}</p>}
+          </div>
+          <div className="flex gap-1.5">
+            <div className="w-3 h-3 bg-brutal-muted border-2 border-black rounded-full" />
+            <div className="w-3 h-3 bg-brutal-muted border-2 border-black rounded-full" />
+            <div className="w-3 h-3 bg-black rounded-full" />
+          </div>
         </div>
       )}
       <div className={cn(noPadding ? "" : "p-6")}>
@@ -31,19 +44,22 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 export const BrutalButton = ({ children, className, variant = 'primary', ...props }: ButtonProps) => {
   const variants = {
-    primary: "bg-black text-white hover:bg-gray-800",
+    primary: "bg-black text-white hover:bg-gray-800 border-black",
     secondary: "bg-brutal-muted text-black border-3 border-black hover:bg-white",
     outline: "bg-transparent border-3 border-brutal-border hover:bg-black hover:text-white",
-    danger: "bg-white text-black border-3 border-black hover:bg-gray-100 decoration-wavy underline"
+    danger: "bg-brutal-negative text-white border-3 border-brutal-negative hover:bg-red-700"
   };
 
   return (
-    <button 
+    <button
       className={cn(
-        "px-6 py-3 font-bold uppercase tracking-widest border-2 border-transparent transition-all active:translate-y-1 active:shadow-none shadow-hard text-sm",
+        "px-6 py-3 font-bold uppercase tracking-widest border-2 transition-all duration-150 text-sm",
+        "shadow-hard hover:shadow-hard-lg hover:translate-x-[-2px] hover:translate-y-[-2px]",
+        "active:translate-x-0 active:translate-y-0 active:shadow-none",
+        "disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-x-0 disabled:hover:translate-y-0 disabled:hover:shadow-hard",
         variants[variant],
         className
-      )} 
+      )}
       {...props}
     >
       {children}
@@ -176,43 +192,43 @@ export const BrutalSelect = ({ options, className, ...props }: SelectProps) => {
 };
 
 // --- MODAL OVERLAY ---
-export const BrutalModal = ({ 
-  isOpen, 
-  onClose, 
-  title, 
-  children 
-}: { 
-  isOpen: boolean; 
-  onClose: () => void; 
-  title: string; 
+export const BrutalModal = ({
+  isOpen,
+  onClose,
+  title,
+  children
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  title: string;
   children: React.ReactNode;
 }) => {
   if (!isOpen) return null;
 
   return (
-    <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in"
       onClick={onClose}
     >
       {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-      
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
+
       {/* Modal */}
-      <div 
-        className="relative bg-white border-3 border-brutal-border shadow-hard-lg w-full max-w-lg max-h-[90vh] overflow-y-auto"
+      <div
+        className="relative bg-white border-3 border-brutal-border shadow-hard-xl w-full max-w-lg max-h-[90vh] overflow-y-auto animate-scale-in"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="border-b-3 border-brutal-border bg-brutal-muted px-6 py-4 flex justify-between items-center sticky top-0">
+        <div className="border-b-3 border-brutal-border bg-brutal-muted px-6 py-4 flex justify-between items-center sticky top-0 z-10">
           <h2 className="font-black uppercase tracking-wider text-lg">{title}</h2>
-          <button 
+          <button
             onClick={onClose}
-            className="w-8 h-8 bg-black text-white font-bold flex items-center justify-center hover:bg-gray-800 transition-colors"
+            className="w-8 h-8 bg-black text-white font-bold flex items-center justify-center hover:bg-brutal-negative transition-colors hover:rotate-90 duration-200"
           >
-            X
+            ✕
           </button>
         </div>
-        
+
         {/* Content */}
         <div className="p-6">
           {children}
