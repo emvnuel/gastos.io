@@ -11,7 +11,8 @@
     ],
     "skipLibCheck": true,
     "types": [
-      "node"
+      "node",
+      "./env.d.ts"
     ],
     "moduleResolution": "bundler",
     "isolatedModules": true,

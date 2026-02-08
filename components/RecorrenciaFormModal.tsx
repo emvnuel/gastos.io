@@ -1,12 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { BrutalModal, BrutalInput, BrutalSelect, BrutalButton, BrutalMoneyInput } from './ui/BrutalComponents';
 import { Recorrencia, TransactionType } from '../types';
 import { useRecorrencias } from '../contexts/RecorrenciasContext';
-import {
-  TYPE_OPTIONS,
-  getCategoriesForType,
-  getDefaultCategoryForType
-} from '../constants';
+import { useCategorias } from '../contexts/CategoriasContext';
+import { TYPE_OPTIONS } from '../constants';
 import { getTodayISO } from '../utils/formatters';
 
 interface RecorrenciaFormModalProps {
@@ -22,17 +19,47 @@ const DAY_OF_MONTH_OPTIONS = Array.from({ length: 31 }, (_, i) => ({
 
 export const RecorrenciaFormModal = ({ isOpen, onClose, recorrencia }: RecorrenciaFormModalProps) => {
   const { addRecorrencia, updateRecorrencia } = useRecorrencias();
+  const { getByType, getDefaultByType } = useCategorias();
   const isEditMode = !!recorrencia;
+
+  // Helper to get default category name for a type
+  const getDefaultCategoryName = (t: TransactionType): string => {
+    return getDefaultByType(t)?.name || '';
+  };
+
+  // Helper to get category options for select
+  const getCategoryOptions = (t: TransactionType, currentCategory?: string) => {
+    const activeCategories = getByType(t);
+    const options = activeCategories.map(c => ({ value: c.name, label: c.name }));
+    
+    // If editing and current category is inactive, include it in the options
+    if (currentCategory && !activeCategories.some(c => c.name === currentCategory)) {
+      const inactiveCategories = getByType(t, { includeInactive: true });
+      const inactiveCategory = inactiveCategories.find(c => c.name === currentCategory);
+      if (inactiveCategory) {
+        options.push({ value: inactiveCategory.name, label: `${inactiveCategory.name} (inativa)` });
+      }
+    }
+    
+    return options;
+  };
 
   const [type, setType] = useState<TransactionType>(TransactionType.EXPENSE);
   const [description, setDescription] = useState('');
-  const [category, setCategory] = useState(getDefaultCategoryForType(TransactionType.EXPENSE));
+  const [category, setCategory] = useState('');
   const [amount, setAmount] = useState(0);
   const [dayOfMonth, setDayOfMonth] = useState(1);
   const [startDate, setStartDate] = useState(getTodayISO());
   const [endDate, setEndDate] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Initialize category when component mounts or categories load
+  useEffect(() => {
+    if (!category && !recorrencia) {
+      setCategory(getDefaultCategoryName(TransactionType.EXPENSE));
+    }
+  }, [getDefaultByType]);
 
   useEffect(() => {
     if (recorrencia) {
@@ -52,7 +79,7 @@ export const RecorrenciaFormModal = ({ isOpen, onClose, recorrencia }: Recorrenc
   const resetForm = () => {
     setType(TransactionType.EXPENSE);
     setDescription('');
-    setCategory(getDefaultCategoryForType(TransactionType.EXPENSE));
+    setCategory(getDefaultCategoryName(TransactionType.EXPENSE));
     setAmount(0);
     setDayOfMonth(1);
     setStartDate(getTodayISO());
@@ -60,14 +87,18 @@ export const RecorrenciaFormModal = ({ isOpen, onClose, recorrencia }: Recorrenc
     setError(null);
   };
 
-  const categories = getCategoriesForType(type);
+  // Get category options for current type, including inactive if editing
+  const categories = useMemo(() => 
+    getCategoryOptions(type, isEditMode ? recorrencia?.category : undefined),
+    [type, recorrencia, getByType]
+  );
 
   const handleTypeChange = (newType: TransactionType) => {
     setType(newType);
-    const newCategories = getCategoriesForType(newType);
+    const newCategories = getCategoryOptions(newType);
     const categoryExists = newCategories.some(c => c.value === category);
     if (!categoryExists) {
-      setCategory(getDefaultCategoryForType(newType));
+      setCategory(getDefaultCategoryName(newType));
     }
   };
 

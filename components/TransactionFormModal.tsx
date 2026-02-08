@@ -1,14 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { BrutalModal, BrutalInput, BrutalSelect, BrutalButton, BrutalMoneyInput } from './ui/BrutalComponents';
 import { Transaction, TransactionType } from '../types';
 import { useTransactions } from '../contexts/TransactionsContext';
-import { 
-  EXPENSE_CATEGORIES, 
-  INCOME_CATEGORIES, 
-  TYPE_OPTIONS, 
-  getCategoriesForType,
-  getDefaultCategoryForType 
-} from '../constants';
+import { useCategorias } from '../contexts/CategoriasContext';
+import { TYPE_OPTIONS } from '../constants';
 import { getTodayISO } from '../utils/formatters';
 
 interface TransactionFormModalProps {
@@ -24,15 +19,45 @@ interface TransactionFormModalProps {
  */
 export const TransactionFormModal = ({ isOpen, onClose, transaction }: TransactionFormModalProps) => {
   const { addTransaction, updateTransaction } = useTransactions();
+  const { getByType, getDefaultByType } = useCategorias();
   const isEditMode = !!transaction;
+
+  // Helper to get default category name for a type
+  const getDefaultCategoryName = (t: TransactionType): string => {
+    return getDefaultByType(t)?.name || '';
+  };
+
+  // Helper to get category options for select
+  const getCategoryOptions = (t: TransactionType, currentCategory?: string) => {
+    const activeCategories = getByType(t);
+    const options = activeCategories.map(c => ({ value: c.name, label: c.name }));
+    
+    // If editing and current category is inactive, include it in the options
+    if (currentCategory && !activeCategories.some(c => c.name === currentCategory)) {
+      const inactiveCategories = getByType(t, { includeInactive: true });
+      const inactiveCategory = inactiveCategories.find(c => c.name === currentCategory);
+      if (inactiveCategory) {
+        options.push({ value: inactiveCategory.name, label: `${inactiveCategory.name} (inativa)` });
+      }
+    }
+    
+    return options;
+  };
   
   const [type, setType] = useState<TransactionType>(TransactionType.EXPENSE);
   const [description, setDescription] = useState('');
-  const [category, setCategory] = useState(getDefaultCategoryForType(TransactionType.EXPENSE));
+  const [category, setCategory] = useState('');
   const [amount, setAmount] = useState(0);
   const [date, setDate] = useState(getTodayISO());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Initialize category when component mounts or categories load
+  useEffect(() => {
+    if (!category && !transaction) {
+      setCategory(getDefaultCategoryName(TransactionType.EXPENSE));
+    }
+  }, [getDefaultByType]);
 
   // Populate form when transaction changes (edit mode)
   useEffect(() => {
@@ -52,21 +77,25 @@ export const TransactionFormModal = ({ isOpen, onClose, transaction }: Transacti
   const resetForm = () => {
     setType(TransactionType.EXPENSE);
     setDescription('');
-    setCategory(getDefaultCategoryForType(TransactionType.EXPENSE));
+    setCategory(getDefaultCategoryName(TransactionType.EXPENSE));
     setAmount(0);
     setDate(getTodayISO());
     setError(null);
   };
 
-  const categories = getCategoriesForType(type);
+  // Get category options for current type, including inactive if editing
+  const categories = useMemo(() => 
+    getCategoryOptions(type, isEditMode ? transaction?.category : undefined),
+    [type, transaction, getByType]
+  );
 
   const handleTypeChange = (newType: TransactionType) => {
     setType(newType);
     // Check if current category exists in new type's categories
-    const newCategories = getCategoriesForType(newType);
+    const newCategories = getCategoryOptions(newType);
     const categoryExists = newCategories.some(c => c.value === category);
     if (!categoryExists) {
-      setCategory(getDefaultCategoryForType(newType));
+      setCategory(getDefaultCategoryName(newType));
     }
   };
 

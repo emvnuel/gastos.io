@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { BrutalModal, BrutalButton, cn } from './ui/BrutalComponents';
 import { Upload, Loader2, Check, X, AlertTriangle, Sparkles } from 'lucide-react';
 import { ExtractedTransaction, TransactionType } from '../types';
@@ -6,7 +6,8 @@ import { extractTransactionsFromText, extractTransactionsFromImage, extractTrans
 import { extractTextFromImage, extractTextFromMultipleImages } from '../services/ocrService';
 import { convertPDFToImages, readFileAsArrayBuffer, readFileAsDataURL } from '../services/pdfService';
 import { useTransactions } from '../contexts/TransactionsContext';
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, TYPE_OPTIONS, getCategoriesForType } from '../constants';
+import { useCategorias } from '../contexts/CategoriasContext';
+import { TYPE_OPTIONS } from '../constants';
 import { getConfidenceStyle } from '../utils/formatters';
 
 type ModalStep = 'upload' | 'processing' | 'review' | 'success' | 'error';
@@ -18,8 +19,23 @@ interface ImportPDFModalProps {
 
 export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
   const { addTransaction } = useTransactions();
+  const { getByType, getDefaultByType } = useCategorias();
   const fileInputRef = useRef<HTMLInputElement>(null);
   
+  // Get category options for each type
+  const expenseCategories = useMemo(() => 
+    getByType(TransactionType.EXPENSE).map(c => ({ value: c.name, label: c.name })),
+    [getByType]
+  );
+  
+  const incomeCategories = useMemo(() => 
+    getByType(TransactionType.INCOME).map(c => ({ value: c.name, label: c.name })),
+    [getByType]
+  );
+  
+  const getCategoriesForType = (type: TransactionType) => 
+    type === TransactionType.EXPENSE ? expenseCategories : incomeCategories;
+
   const [step, setStep] = useState<ModalStep>('upload');
   const [isDragging, setIsDragging] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
@@ -406,8 +422,8 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
                       onChange={(e) => {
                         const newType = e.target.value as TransactionType;
                         updateTransaction(t.id, 'type', newType);
-                        // Reset category when type changes
-                        const defaultCat = newType === TransactionType.EXPENSE ? 'Outros' : 'Outros';
+                        // Reset category when type changes to the default for the new type
+                        const defaultCat = getDefaultByType(newType)?.name || getCategoriesForType(newType)[0]?.value || 'Outros';
                         updateTransaction(t.id, 'category', defaultCat);
                       }}
                       className="bg-white border-2 border-brutal-border p-2 font-mono text-xs focus:outline-none cursor-pointer"
@@ -422,7 +438,7 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
                       onChange={(e) => updateTransaction(t.id, 'category', e.target.value)}
                       className="bg-white border-2 border-brutal-border p-2 font-mono text-xs focus:outline-none cursor-pointer"
                     >
-                      {(t.type === TransactionType.EXPENSE ? EXPENSE_CATEGORIES : INCOME_CATEGORIES).map(opt => (
+                      {getCategoriesForType(t.type).map(opt => (
                         <option key={opt.value} value={opt.value}>{opt.label}</option>
                       ))}
                     </select>

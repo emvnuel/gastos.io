@@ -1,13 +1,13 @@
 # AGENTS.md - Gastos.io Neo-Brutalist Finance
 
-Gastos.io is a personal finance dashboard built with React 19/TypeScript, featuring neo-brutalist design. UI is in Brazilian Portuguese (pt-BR). Integrates Google Gemini AI.
+Gastos.io is a personal finance dashboard built with React 19/TypeScript, featuring neo-brutalist design. UI is in Brazilian Portuguese (pt-BR). Integrates AI features.
 
 ## Tech Stack
 
 - **Framework**: React 19.2.3, Vite 6.2.0, TypeScript 5.8.2
 - **Styling**: Tailwind CSS (CDN config in `index.html`)
 - **Routing**: react-router-dom 7.12.0 (HashRouter)
-- **Charts**: Recharts 3.6.0 | **Icons**: Lucide React | **AI**: @google/genai
+- **Charts**: Recharts 3.6.0 | **Icons**: Lucide React | **AI**: Custom Integration
 
 ## Commands
 
@@ -35,14 +35,14 @@ npm run preview   # Preview build
 │   ├── Layout.tsx          # Sidebar navigation layout
 │   └── ui/BrutalComponents.tsx  # Reusable UI + cn() utility
 ├── pages/                  # Dashboard.tsx, Transactions.tsx, Reports.tsx
-└── services/geminiService.ts    # Gemini AI integration
+└── services/aiService.ts    # AI integration
 ```
 
 ## Code Style
 
 ### Naming
 - **Components**: PascalCase (`Dashboard.tsx`, `BrutalCard.tsx`)
-- **Services**: camelCase (`geminiService.ts`)
+- **Services**: camelCase (`aiService.ts`)
 - **UI Components**: Prefix with `Brutal` (BrutalCard, BrutalButton, etc.)
 
 ### Components
@@ -87,7 +87,7 @@ Use `@/` path alias. Order: React > third-party > components > services > types
 ```typescript
 import { BrutalCard, cn } from '@/components/ui/BrutalComponents';
 import { Transaction } from '@/types';
-import { analyzeSpending } from '@/services/geminiService';
+import { analyzeSpending } from '@/services/aiService';
 ```
 
 ### Styling
@@ -142,9 +142,9 @@ All user-facing text in **Brazilian Portuguese (pt-BR)**:
 
 Store in `.env.local`:
 ```bash
-GEMINI_API_KEY=your_api_key_here
+AI_API_KEY=your_api_key_here
 ```
-Access via `process.env.API_KEY` or `process.env.GEMINI_API_KEY`.
+Access via `process.env.API_KEY` or `process.env.AI_API_KEY`.
 
 ## Common Tasks
 

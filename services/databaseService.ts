@@ -10,7 +10,12 @@ import {
   OrcamentoWithSpending,
   Meta,
   MetaWithProgress,
+  Category,
 } from '../types';
+import {
+  EXPENSE_CATEGORIES,
+  INCOME_CATEGORIES,
+} from '../constants';
 
 const DB_STORAGE_KEY = 'gastos_io_db';
 
@@ -95,6 +100,41 @@ const rowToMeta = (row: any[]): Meta => ({
   createdAt: row[6] as string,
   completedAt: row[7] as string | undefined,
 });
+
+/**
+ * Maps a database row to a Category object
+ */
+const rowToCategory = (row: any[]): Category => ({
+  id: row[0] as string,
+  name: row[1] as string,
+  type: row[2] as TransactionType,
+  color: row[3] as string,
+  isDefault: Boolean(row[4]),
+  isActive: Boolean(row[5]),
+  sortOrder: row[6] as number,
+  createdAt: row[7] as string,
+  updatedAt: row[8] as string,
+});
+
+// Color palettes for categories
+const EXPENSE_COLORS = [
+  '#000000', // Casa - black
+  '#15803d', // Alimentacao - green
+  '#dc2626', // Transporte - red
+  '#7c3aed', // Lazer - purple
+  '#ea580c', // Saude - orange
+  '#4f46e5', // Assinaturas - indigo
+  '#db2777', // Compras - pink
+  '#f59e0b', // Investimentos - amber
+  '#6b7280', // Outros - gray
+];
+
+const INCOME_COLORS = [
+  '#059669', // Salario - emerald
+  '#0d9488', // Freelance - teal
+  '#0891b2', // Investimentos - cyan
+  '#6b7280', // Outros - gray
+];
 
 /**
  * Extracts results from SQL query result and maps with provided mapper
@@ -203,8 +243,67 @@ export const initDatabase = async (): Promise<Database> => {
     );
   `);
 
+  // Categories table
+  db.run(`
+    CREATE TABLE IF NOT EXISTS categories (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      color TEXT NOT NULL,
+      isDefault INTEGER NOT NULL DEFAULT 0,
+      isActive INTEGER NOT NULL DEFAULT 1,
+      sortOrder INTEGER NOT NULL DEFAULT 0,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL,
+      UNIQUE(name, type)
+    );
+  `);
+
+  // Seed categories if table is empty
+  await seedCategoriesIfEmpty(db);
+
   saveToLocalStorage();
   return db;
+};
+
+/**
+ * Seeds categories from constants if the table is empty
+ */
+const seedCategoriesIfEmpty = async (database: Database): Promise<void> => {
+  const result = database.exec('SELECT COUNT(*) FROM categories');
+  const count = result.length > 0 && result[0].values[0] ? (result[0].values[0][0] as number) : 0;
+  
+  if (count > 0) {
+    return; // Already has categories
+  }
+
+  const now = new Date().toISOString();
+
+  // Seed expense categories
+  EXPENSE_CATEGORIES.forEach((cat, index) => {
+    const id = crypto.randomUUID();
+    const color = EXPENSE_COLORS[index % EXPENSE_COLORS.length];
+    const isDefault = index === 0 ? 1 : 0;
+    
+    database.run(
+      `INSERT INTO categories (id, name, type, color, isDefault, isActive, sortOrder, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+      [id, cat.value, TransactionType.EXPENSE, color, isDefault, index, now, now]
+    );
+  });
+
+  // Seed income categories
+  INCOME_CATEGORIES.forEach((cat, index) => {
+    const id = crypto.randomUUID();
+    const color = INCOME_COLORS[index % INCOME_COLORS.length];
+    const isDefault = index === 0 ? 1 : 0;
+    
+    database.run(
+      `INSERT INTO categories (id, name, type, color, isDefault, isActive, sortOrder, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+      [id, cat.value, TransactionType.INCOME, color, isDefault, index, now, now]
+    );
+  });
 };
 
 const saveToLocalStorage = (): void => {
@@ -388,6 +487,21 @@ export const deletePatrimonioHistory = async (id: string): Promise<void> => {
 export const exportDatabase = async (): Promise<Uint8Array> => {
   const database = await ensureDb();
   return database.export();
+};
+
+/**
+ * Verifica se o banco de dados está vazio (sem transações)
+ */
+export const isDatabaseEmpty = async (): Promise<boolean> => {
+  const database = await ensureDb();
+  const result = database.exec('SELECT COUNT(*) as count FROM transactions');
+  
+  if (result.length === 0 || !result[0].values || result[0].values.length === 0) {
+    return true;
+  }
+  
+  const count = result[0].values[0][0] as number;
+  return count === 0;
 };
 
 export const importDatabase = async (data: Uint8Array): Promise<void> => {
@@ -667,58 +781,85 @@ export const deleteRecorrencia = async (id: string): Promise<void> => {
   saveToLocalStorage();
 };
 
+let isProcessingRecorrencias = false;
+
 export const processRecorrencias = async (): Promise<Transaction[]> => {
-  const recorrencias = await getActiveRecorrencias();
-  const generatedTransactions: Transaction[] = [];
-  const today = new Date();
-  const currentYear = today.getFullYear();
-  const currentMonth = today.getMonth();
-  const currentDay = today.getDate();
+  // Lock para evitar execução concorrente
+  if (isProcessingRecorrencias) return [];
+  isProcessingRecorrencias = true;
 
-  for (const rec of recorrencias) {
-    // Check if endDate has passed
-    if (rec.endDate && new Date(rec.endDate) < today) {
-      continue;
-    }
+  try {
+    const database = await ensureDb();
+    const recorrencias = await getActiveRecorrencias();
+    const generatedTransactions: Transaction[] = [];
+    const today = new Date();
+    const currentYear = today.getFullYear();
+    const currentMonth = today.getMonth();
+    const currentDay = today.getDate();
 
-    // Check if startDate is in the future
-    if (new Date(rec.startDate) > today) {
-      continue;
-    }
-
-    // Calculate the expected date for this month
-    const expectedDay = Math.min(rec.dayOfMonth, new Date(currentYear, currentMonth + 1, 0).getDate());
-    const expectedDateThisMonth = new Date(currentYear, currentMonth, expectedDay);
-    const expectedDateStr = expectedDateThisMonth.toISOString().split('T')[0];
-
-    // Check if we already generated for this month
-    if (rec.lastGeneratedDate) {
-      const lastGenDate = new Date(rec.lastGeneratedDate);
-      if (lastGenDate.getFullYear() === currentYear && lastGenDate.getMonth() === currentMonth) {
+    for (const rec of recorrencias) {
+      // Check if endDate has passed
+      if (rec.endDate && new Date(rec.endDate) < today) {
         continue;
+      }
+
+      // Check if startDate is in the future
+      if (new Date(rec.startDate) > today) {
+        continue;
+      }
+
+      // Calculate the expected date for this month
+      const expectedDay = Math.min(rec.dayOfMonth, new Date(currentYear, currentMonth + 1, 0).getDate());
+      const expectedDateThisMonth = new Date(currentYear, currentMonth, expectedDay);
+      const expectedDateStr = expectedDateThisMonth.toISOString().split('T')[0];
+
+      // Check if we already generated for this month
+      if (rec.lastGeneratedDate) {
+        const lastGenDate = new Date(rec.lastGeneratedDate);
+        if (lastGenDate.getFullYear() === currentYear && lastGenDate.getMonth() === currentMonth) {
+          continue;
+        }
+      }
+
+      // Only generate if the day has arrived
+      if (currentDay >= expectedDay) {
+        // Verificação de duplicata por conteúdo: checa se já existe transação idêntica
+        const existing = database.exec(
+          `SELECT id FROM transactions 
+           WHERE date = ? AND description = ? AND category = ? AND amount = ? AND type = ?`,
+          [expectedDateStr, rec.description, rec.category, rec.amount, rec.type]
+        );
+
+        if (existing.length > 0 && existing[0].values.length > 0) {
+          // Transação já existe, apenas atualizar lastGeneratedDate para evitar reprocessamento
+          await updateRecorrencia({
+            ...rec,
+            lastGeneratedDate: expectedDateStr,
+          });
+          continue;
+        }
+
+        const newTransaction = await addTransaction({
+          date: expectedDateStr,
+          description: rec.description,
+          category: rec.category,
+          amount: rec.amount,
+          type: rec.type,
+        });
+
+        generatedTransactions.push(newTransaction);
+
+        await updateRecorrencia({
+          ...rec,
+          lastGeneratedDate: expectedDateStr,
+        });
       }
     }
 
-    // Only generate if the day has arrived
-    if (currentDay >= expectedDay) {
-      const newTransaction = await addTransaction({
-        date: expectedDateStr,
-        description: rec.description,
-        category: rec.category,
-        amount: rec.amount,
-        type: rec.type,
-      });
-
-      generatedTransactions.push(newTransaction);
-
-      await updateRecorrencia({
-        ...rec,
-        lastGeneratedDate: expectedDateStr,
-      });
-    }
+    return generatedTransactions;
+  } finally {
+    isProcessingRecorrencias = false;
   }
-
-  return generatedTransactions;
 };
 
 export const getUpcomingRecorrencias = async (): Promise<{ recorrencia: Recorrencia; nextDate: string }[]> => {
@@ -1026,6 +1167,272 @@ export const getMetasWithProgress = async (): Promise<MetaWithProgress[]> => {
       daysRemaining,
     };
   });
+};
+
+// ============================================================
+// CATEGORIES CRUD
+// ============================================================
+
+/**
+ * Gets all categories
+ */
+export const getAllCategories = async (): Promise<Category[]> => {
+  const database = await ensureDb();
+  const result = database.exec('SELECT * FROM categories ORDER BY type, sortOrder ASC');
+  return extractResults(result, rowToCategory);
+};
+
+/**
+ * Gets categories by type
+ * @param type - TransactionType.EXPENSE or TransactionType.INCOME
+ * @param options - { includeInactive: boolean } - whether to include inactive categories
+ */
+export const getCategoriesByType = async (
+  type: TransactionType,
+  options?: { includeInactive?: boolean }
+): Promise<Category[]> => {
+  const database = await ensureDb();
+  const includeInactive = options?.includeInactive ?? false;
+  
+  const query = includeInactive
+    ? 'SELECT * FROM categories WHERE type = ? ORDER BY sortOrder ASC'
+    : 'SELECT * FROM categories WHERE type = ? AND isActive = 1 ORDER BY sortOrder ASC';
+  
+  const result = database.exec(query, [type]);
+  return extractResults(result, rowToCategory);
+};
+
+/**
+ * Adds a new category
+ */
+export const addCategory = async (data: {
+  name: string;
+  type: TransactionType;
+}): Promise<Category> => {
+  const database = await ensureDb();
+  
+  const now = new Date().toISOString();
+  const id = crypto.randomUUID();
+  
+  // Get max sortOrder for this type
+  const maxOrderResult = database.exec(
+    'SELECT MAX(sortOrder) FROM categories WHERE type = ?',
+    [data.type]
+  );
+  const maxOrder = maxOrderResult.length > 0 && maxOrderResult[0].values[0][0] != null
+    ? (maxOrderResult[0].values[0][0] as number)
+    : -1;
+  
+  // Get next color from palette
+  const countResult = database.exec(
+    'SELECT COUNT(*) FROM categories WHERE type = ?',
+    [data.type]
+  );
+  const count = countResult.length > 0 ? (countResult[0].values[0][0] as number) : 0;
+  const colors = data.type === TransactionType.EXPENSE ? EXPENSE_COLORS : INCOME_COLORS;
+  const color = colors[count % colors.length];
+  
+  const newCategory: Category = {
+    id,
+    name: data.name,
+    type: data.type,
+    color,
+    isDefault: false,
+    isActive: true,
+    sortOrder: maxOrder + 1,
+    createdAt: now,
+    updatedAt: now,
+  };
+  
+  database.run(
+    `INSERT INTO categories (id, name, type, color, isDefault, isActive, sortOrder, createdAt, updatedAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      newCategory.id,
+      newCategory.name,
+      newCategory.type,
+      newCategory.color,
+      newCategory.isDefault ? 1 : 0,
+      newCategory.isActive ? 1 : 0,
+      newCategory.sortOrder,
+      newCategory.createdAt,
+      newCategory.updatedAt,
+    ]
+  );
+  
+  saveToLocalStorage();
+  return newCategory;
+};
+
+/**
+ * Updates a category
+ */
+export const updateCategory = async (category: Category): Promise<Category> => {
+  const database = await ensureDb();
+  
+  const updatedCategory = {
+    ...category,
+    updatedAt: new Date().toISOString(),
+  };
+  
+  database.run(
+    `UPDATE categories SET name = ?, color = ?, isDefault = ?, isActive = ?, sortOrder = ?, updatedAt = ? WHERE id = ?`,
+    [
+      updatedCategory.name,
+      updatedCategory.color,
+      updatedCategory.isDefault ? 1 : 0,
+      updatedCategory.isActive ? 1 : 0,
+      updatedCategory.sortOrder,
+      updatedCategory.updatedAt,
+      updatedCategory.id,
+    ]
+  );
+  
+  saveToLocalStorage();
+  return updatedCategory;
+};
+
+/**
+ * Toggles category active state
+ */
+export const toggleCategoryActive = async (id: string, isActive: boolean): Promise<void> => {
+  const database = await ensureDb();
+  const now = new Date().toISOString();
+  
+  database.run(
+    'UPDATE categories SET isActive = ?, updatedAt = ? WHERE id = ?',
+    [isActive ? 1 : 0, now, id]
+  );
+  
+  saveToLocalStorage();
+};
+
+/**
+ * Deletes a category (hard delete)
+ */
+export const deleteCategory = async (id: string): Promise<void> => {
+  const database = await ensureDb();
+  database.run('DELETE FROM categories WHERE id = ?', [id]);
+  saveToLocalStorage();
+};
+
+/**
+ * Sets a category as default for its type (clears previous default)
+ */
+export const setDefaultCategory = async (id: string, type: TransactionType): Promise<void> => {
+  const database = await ensureDb();
+  const now = new Date().toISOString();
+  
+  // Clear current default for this type
+  database.run(
+    'UPDATE categories SET isDefault = 0, updatedAt = ? WHERE type = ? AND isDefault = 1',
+    [now, type]
+  );
+  
+  // Set new default
+  database.run(
+    'UPDATE categories SET isDefault = 1, updatedAt = ? WHERE id = ?',
+    [now, id]
+  );
+  
+  saveToLocalStorage();
+};
+
+/**
+ * Gets the default category for a type
+ */
+export const getDefaultCategory = async (type: TransactionType): Promise<Category | null> => {
+  const database = await ensureDb();
+  const result = database.exec(
+    'SELECT * FROM categories WHERE type = ? AND isDefault = 1 LIMIT 1',
+    [type]
+  );
+  
+  if (result.length === 0 || result[0].values.length === 0) {
+    // Fallback to first active category
+    const fallbackResult = database.exec(
+      'SELECT * FROM categories WHERE type = ? AND isActive = 1 ORDER BY sortOrder ASC LIMIT 1',
+      [type]
+    );
+    
+    if (fallbackResult.length === 0 || fallbackResult[0].values.length === 0) {
+      return null;
+    }
+    
+    return rowToCategory(fallbackResult[0].values[0]);
+  }
+  
+  return rowToCategory(result[0].values[0]);
+};
+
+/**
+ * Gets category names by type (for AI service)
+ */
+export const getCategoryNamesByType = async (type: TransactionType): Promise<string[]> => {
+  const categories = await getCategoriesByType(type);
+  return categories.map(c => c.name);
+};
+
+/**
+ * Gets category usage counts across entities
+ */
+export const getCategoryUsage = async (categoryName: string): Promise<{
+  transactions: number;
+  recorrencias: number;
+  orcamentos: number;
+}> => {
+  const database = await ensureDb();
+  const getCount = (result: any[]): number => {
+    if (result.length === 0 || !result[0].values || result[0].values.length === 0) return 0;
+    return (result[0].values[0][0] as number) || 0;
+  };
+
+  const transactionsResult = database.exec(
+    'SELECT COUNT(*) FROM transactions WHERE category = ?',
+    [categoryName]
+  );
+  const recorrenciasResult = database.exec(
+    'SELECT COUNT(*) FROM recorrencias WHERE category = ?',
+    [categoryName]
+  );
+  const orcamentosResult = database.exec(
+    'SELECT COUNT(*) FROM orcamentos WHERE category = ?',
+    [categoryName]
+  );
+
+  return {
+    transactions: getCount(transactionsResult),
+    recorrencias: getCount(recorrenciasResult),
+    orcamentos: getCount(orcamentosResult),
+  };
+};
+
+/**
+ * Replaces category references across entities (transactions, recorrencias, orcamentos)
+ */
+export const replaceCategoryReferences = async (
+  oldName: string,
+  newName: string
+): Promise<void> => {
+  const database = await ensureDb();
+
+  try {
+    database.run('BEGIN TRANSACTION');
+
+    database.run('UPDATE transactions SET category = ? WHERE category = ?', [newName, oldName]);
+    database.run('UPDATE recorrencias SET category = ? WHERE category = ?', [newName, oldName]);
+    database.run('UPDATE orcamentos SET category = ? WHERE category = ?', [newName, oldName]);
+
+    database.run('COMMIT');
+    saveToLocalStorage();
+  } catch (error) {
+    try {
+      database.run('ROLLBACK');
+    } catch (rollbackError) {
+      console.error('Rollback error:', rollbackError);
+    }
+    throw error;
+  }
 };
 
 // Debug exports for browser console

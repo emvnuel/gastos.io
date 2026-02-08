@@ -3,6 +3,7 @@ import { BrutalCard } from '../components/ui/BrutalComponents';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LineChart, Line, PieChart, Pie, Cell, Legend } from 'recharts';
 import { useTransactions } from '../contexts/TransactionsContext';
 import { usePatrimonio } from '../contexts/PatrimonioContext';
+import { useCategorias } from '../contexts/CategoriasContext';
 import { Transaction, TransactionType, PatrimonioHistory } from '../types';
 import { TrendingUp, Calendar, Percent, ArrowUpRight, BarChart3, Layers, DollarSign } from 'lucide-react';
 
@@ -27,17 +28,15 @@ interface CategoryTrendData {
 const WEEKDAYS = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB'];
 const MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
 
-// Category colors for neo-brutalist palette
-const CATEGORY_COLORS: Record<string, string> = {
-  'Moradia': '#000000',
+// Fallback category colors (used when category not in database)
+const FALLBACK_CATEGORY_COLORS: Record<string, string> = {
+  'Casa': '#000000',
   'Alimentacao': '#15803d',
   'Transporte': '#dc2626',
   'Lazer': '#7c3aed',
   'Saude': '#ea580c',
-  'Educacao': '#0891b2',
   'Assinaturas': '#4f46e5',
   'Compras': '#db2777',
-  'Contas': '#65a30d',
   'Investimentos': '#f59e0b',
   'Outros': '#6b7280',
 };
@@ -293,6 +292,17 @@ const CategoryTrendTooltip = ({ active, payload, label }: any) => {
 export const Reports = () => {
   const { transactions, loading, getTotalIncome, getTotalExpenses, getBalance } = useTransactions();
   const { patrimonioHistory, loading: patrimonioLoading } = usePatrimonio();
+  const { getCategoryColor } = useCategorias();
+
+  // Helper to get color for a category - uses context first, fallback second
+  const getColorForCategory = (categoryName: string): string => {
+    const contextColor = getCategoryColor(categoryName);
+    // getCategoryColor returns #6b7280 as fallback, but we want to check our legacy colors too
+    if (contextColor !== '#6b7280') {
+      return contextColor;
+    }
+    return FALLBACK_CATEGORY_COLORS[categoryName] || '#6b7280';
+  };
 
   // Process data for charts
   const weeklyData = useMemo(() => getWeeklyData(transactions), [transactions]);
@@ -688,7 +698,7 @@ export const Reports = () => {
                         {categoryData.map((entry, index) => (
                           <Cell 
                             key={`cell-${index}`} 
-                            fill={CATEGORY_COLORS[entry.category] || '#6b7280'} 
+                            fill={getColorForCategory(entry.category)} 
                             stroke="#000"
                             strokeWidth={2}
                           />
@@ -734,9 +744,9 @@ export const Reports = () => {
                           key={cat.category}
                           type="monotone"
                           dataKey={cat.category}
-                          stroke={CATEGORY_COLORS[cat.category] || '#6b7280'}
+                          stroke={getColorForCategory(cat.category)}
                           strokeWidth={3}
-                          dot={{ fill: CATEGORY_COLORS[cat.category] || '#6b7280', stroke: '#000', strokeWidth: 2, r: 4 }}
+                          dot={{ fill: getColorForCategory(cat.category), stroke: '#000', strokeWidth: 2, r: 4 }}
                           activeDot={{ r: 6 }}
                         />
                       ))}

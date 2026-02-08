@@ -2,16 +2,17 @@ import React, { useState, useMemo } from 'react';
 import { BrutalCard, BrutalInput, BrutalButton, BrutalSelect } from '../components/ui/BrutalComponents';
 import { Search, Filter, Trash2, Plus, Upload, Pencil } from 'lucide-react';
 import { useTransactions } from '../contexts/TransactionsContext';
+import { useCategorias } from '../contexts/CategoriasContext';
 import { Transaction, TransactionType } from '../types';
 import { AddTransactionModal, EditTransactionModal } from '../components/TransactionFormModal';
 import { ImportPDFModal } from '../components/ImportPDFModal';
 import { formatDate } from '../utils/formatters';
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../constants';
 
 type FilterType = 'all' | 'income' | 'expense';
 
 export const Transactions = () => {
     const { transactions, loading, deleteTransaction } = useTransactions();
+    const { getByType } = useCategorias();
     const [searchTerm, setSearchTerm] = useState('');
     const [filter, setFilter] = useState<FilterType>('all');
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -51,22 +52,37 @@ export const Transactions = () => {
 
     // Criar opções de categoria baseado no tipo de filtro selecionado
     const categoryOptions = useMemo(() => {
+        // Get dynamic categories
+        const expenseCategories = getByType(TransactionType.EXPENSE, { includeInactive: true })
+            .map(c => ({ value: c.name, label: c.name }));
+        const incomeCategories = getByType(TransactionType.INCOME, { includeInactive: true })
+            .map(c => ({ value: c.name, label: c.name }));
+
         let categories: { value: string; label: string }[] = [];
 
         if (filter === 'expense') {
-            categories = EXPENSE_CATEGORIES.map(c => ({ value: c.value, label: c.label }));
+            categories = expenseCategories;
         } else if (filter === 'income') {
-            categories = INCOME_CATEGORIES.map(c => ({ value: c.value, label: c.label }));
+            categories = incomeCategories;
         } else {
             // Quando "all", combinar categorias removendo duplicatas
-            const allCategories = [...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES];
+            // Also include categories that appear in transactions but may be inactive
+            const allCategories = [...expenseCategories, ...incomeCategories];
             const uniqueCategories = new Map<string, string>();
             allCategories.forEach(c => uniqueCategories.set(c.value, c.label));
+            
+            // Add any categories from transactions that might not be in the list
+            transactions.forEach(t => {
+                if (!uniqueCategories.has(t.category)) {
+                    uniqueCategories.set(t.category, t.category);
+                }
+            });
+            
             categories = Array.from(uniqueCategories.entries()).map(([value, label]) => ({ value, label }));
         }
 
         return [{ value: 'all', label: 'Todas as categorias' }, ...categories];
-    }, [filter]);
+    }, [filter, getByType, transactions]);
 
     const handleFilterChange = (newFilter: FilterType) => {
         setFilter(newFilter);

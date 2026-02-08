@@ -1,9 +1,26 @@
-import { ExtractedTransaction, TransactionType } from "../types";
-import { getCurrentMonthTransactions } from "./databaseService";
+import {
+  AIInsight,
+  AIInsightType,
+  ExtractedTransaction,
+  Patrimonio,
+  PatrimonioHistory,
+  Recorrencia,
+  Transaction,
+  TransactionType,
+} from "../types";
+import {
+  getActiveRecorrencias,
+  getCategoryNamesByType,
+  getCurrentMonthOrcamentosWithSpending,
+  getCurrentMonthTotals,
+  getCurrentMonthTransactions,
+  getPatrimonio,
+  getPatrimonioHistory,
+} from "./databaseService";
 import { EXPENSE_CATEGORY_NAMES, INCOME_CATEGORY_NAMES } from "../constants";
 
 const API_BASE_URL = "http://localhost:4141";
-const MODEL = "grok-code-fast-1";
+const MODEL = "gpt-5-mini";
 const VISION_MODEL = "gpt-4o"; // Modelo com suporte a imagens
 
 // Tipos para conteudo multimodal (Vision API)
@@ -35,9 +52,20 @@ interface ChatCompletionResponse {
   }>;
 }
 
+type ResponseFormat =
+  | { type: "json_object" }
+  | {
+      type: "json_schema";
+      json_schema: {
+        name: string;
+        strict: boolean;
+        schema: Record<string, unknown>;
+      };
+    };
+
 const createChatCompletion = async (
   messages: ChatCompletionMessage[],
-  responseFormat?: { type: string },
+  responseFormat?: ResponseFormat,
   model: string = MODEL
 ): Promise<string> => {
   const response = await fetch(`${API_BASE_URL}/v1/chat/completions`, {
@@ -62,42 +90,247 @@ const createChatCompletion = async (
 
 interface AnalyzeSpendingOptions {
   maxWords?: number;
+  patrimonioHistoryLimit?: number;
+  maxTransactionsSent?: number;
 }
 
+interface AnalyzeSpendingResponse {
+  insights: AIInsight[];
+}
+
+const INSIGHTS_RESPONSE_SCHEMA: ResponseFormat = {
+  type: "json_schema",
+  json_schema: {
+    name: "spending_insights",
+    strict: true,
+    schema: {
+      type: "object",
+      properties: {
+        insights: {
+          type: "array",
+          description: "Exactly 3 financial insights",
+          items: {
+            type: "object",
+            properties: {
+              title: {
+                type: "string",
+                description: "Short title for the insight"
+              },
+              message: {
+                type: "string",
+                description: "Detailed insight message"
+              },
+              type: {
+                type: "string",
+                enum: ["cashflow", "anomaly", "education"],
+                description: "Type of insight"
+              }
+            },
+            required: ["title", "message", "type"],
+            additionalProperties: false
+          }
+        }
+      },
+      required: ["insights"],
+      additionalProperties: false
+    }
+  }
+};
+
+const normalizeInsightType = (type?: string): AIInsightType => {
+  switch ((type || '').toLowerCase()) {
+    case 'cashflow':
+      return 'cashflow';
+    case 'anomaly':
+      return 'anomaly';
+    case 'education':
+      return 'education';
+    default:
+      return 'general';
+  }
+};
+
+const parseInsightsResponse = (result: string): AIInsight[] => {
+  try {
+    const parsed = JSON.parse(result || '{}') as AnalyzeSpendingResponse;
+    if (!parsed.insights || !Array.isArray(parsed.insights)) {
+      return [];
+    }
+    return parsed.insights
+      .filter((insight) => insight && insight.message)
+      .map((insight) => ({
+        title: insight.title || 'Insight',
+        message: insight.message,
+        type: normalizeInsightType(insight.type)
+      }));
+  } catch (error) {
+    console.error('AI Insight Parse Error:', error);
+    return [];
+  }
+};
+
 /**
- * Analisa gastos do mês atual usando IA
- * Busca transações diretamente do banco via SQL
+ * Analisa gastos do mes atual usando IA
+ * Busca transacoes e contexto diretamente do banco via SQL
  */
-export const analyzeSpending = async (options?: AnalyzeSpendingOptions): Promise<string> => {
-  // Busca transações do mês atual diretamente do banco via SQL
-  const currentMonthTransactions = await getCurrentMonthTransactions();
-  
+export const analyzeSpending = async (options?: AnalyzeSpendingOptions): Promise<AIInsight[]> => {
+  const patrimonioHistoryLimit = options?.patrimonioHistoryLimit ?? 12;
+  const maxTransactionsSent = options?.maxTransactionsSent ?? 200;
+
+  const [
+    currentMonthTransactions,
+    currentMonthTotals,
+    patrimonio,
+    patrimonioHistory,
+    activeRecorrencias,
+    currentMonthBudgets,
+  ] = await Promise.all([
+    getCurrentMonthTransactions(),
+    getCurrentMonthTotals(),
+    getPatrimonio(),
+    getPatrimonioHistory(patrimonioHistoryLimit),
+    getActiveRecorrencias(),
+    getCurrentMonthOrcamentosWithSpending(),
+  ]);
+
   if (currentMonthTransactions.length === 0) {
-    return "Nenhuma transacao encontrada no mes atual para analisar.";
+    return [
+      {
+        title: "Sem dados suficientes",
+        message: "Nenhuma transacao encontrada no mes atual para analisar.",
+        type: "general",
+      },
+    ];
   }
 
-  const transactionSummary = currentMonthTransactions.map(t => 
-    `${t.date}: ${t.description} (${t.category}) - R$${t.amount}`
-  ).join('\n');
+  const sanitizedTransactions: Transaction[] = currentMonthTransactions
+    .slice(0, maxTransactionsSent)
+    .map((t) => ({
+      id: t.id,
+      date: t.date,
+      description: t.description,
+      category: t.category,
+      amount: t.amount,
+      type: t.type,
+    }));
 
-  const wordLimitInstruction = options?.maxWords ? ` Mantenha menos de ${options.maxWords} palavras.` : '';
+  const patrimonioSnapshot: {
+    current: Patrimonio | null;
+    history: PatrimonioHistory[];
+    summary: { first?: number; last?: number; delta?: number; deltaPercent?: number };
+  } = {
+    current: patrimonio,
+    history: patrimonioHistory,
+    summary: {},
+  };
+
+  if (patrimonioHistory.length >= 2) {
+    const ordered = [...patrimonioHistory].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const first = ordered[0].value;
+    const last = ordered[ordered.length - 1].value;
+    const delta = last - first;
+    patrimonioSnapshot.summary = {
+      first,
+      last,
+      delta,
+      deltaPercent: first !== 0 ? (delta / first) * 100 : undefined,
+    };
+  } else if (patrimonio && typeof patrimonio.value === "number") {
+    patrimonioSnapshot.summary = { last: patrimonio.value };
+  }
+
+  const now = new Date();
+  const monthWindow = {
+    month: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`,
+    startDate: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`,
+    endDate: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-31`,
+  };
+
+  const analysisInput: {
+    monthWindow: typeof monthWindow;
+    transactions: Transaction[];
+    context: {
+      totaisDoMes: typeof currentMonthTotals;
+      patrimonio: typeof patrimonioSnapshot;
+      recorrenciasAtivas: Recorrencia[];
+      orcamentosDoMes: typeof currentMonthBudgets;
+    };
+    meta: {
+      maxTransactionsSent: number;
+      totalTransactionsInMonth: number;
+    };
+  } = {
+    monthWindow,
+    transactions: sanitizedTransactions,
+    context: {
+      totaisDoMes: currentMonthTotals,
+      patrimonio: patrimonioSnapshot,
+      recorrenciasAtivas: activeRecorrencias,
+      orcamentosDoMes: currentMonthBudgets,
+    },
+    meta: {
+      maxTransactionsSent,
+      totalTransactionsInMonth: currentMonthTransactions.length,
+    },
+  };
+
+  const wordLimitInstruction = options?.maxWords
+    ? ` Mantenha cada insight com no maximo ${options.maxWords} palavras.`
+    : "";
 
   try {
-    const result = await createChatCompletion([
-      {
-        role: "system",
-        content: `Voce e um assistente financeiro brutalmente honesto. Seja direto, levemente sarcastico mas util. Foque em habitos de consumo.${wordLimitInstruction} Responda em Portugues do Brasil.`
-      },
-      {
-        role: "user",
-        content: `Analise as seguintes transacoes financeiras do MES ATUAL e forneca um insight financeiro "Brutalmente Honesto".\n\nTransacoes do mes:\n${transactionSummary}`
-      }
-    ]);
+    const result = await createChatCompletion(
+      [
+        {
+          role: "system",
+          content: `Voce e um amigo sincero que manja de financas e nao tem papas na lingua. Seu trabalho e olhar os gastos e falar a real - com bom humor e um toque de sarcasmo quando merecido.
 
-    return result || "Sem insights disponiveis.";
+ESTILO:
+- Seja direto e informal, como um amigo no bar
+- Use sarcasmo leve quando tiver besteira financeira obvia
+- Nada de linguagem corporativa ou de coach
+- Pode zoar, mas sempre com dica util junto
+- Se tiver tudo certo, reconheca sem frescura
+
+${wordLimitInstruction}Responda em Portugues do Brasil.`,
+        },
+        {
+          role: "user",
+          content: `Analisa esses gastos e me da 3 insights:
+
+1. CASHFLOW: Como ta a situacao? No verde, vermelho, ou sobrevivendo? Se continuar assim, o que acontece?
+
+2. ANOMALY: Tem algo estranho? Gastou demais em algo, estourou orcamento, ou tem transacao que destoa? Se tiver tudo normal, qual o maior risco?
+
+3. EDUCATION: Uma dica pratica e especifica. Nada de "economize mais". Algo concreto tipo "para de pedir delivery toda semana" ou "esse streaming ta caro demais pro que voce usa".
+
+Dados:\n${JSON.stringify(analysisInput)}`,
+        },
+      ],
+      INSIGHTS_RESPONSE_SCHEMA
+    );
+
+    const insights = parseInsightsResponse(result);
+    if (insights.length > 0) {
+      return insights;
+    }
+
+    return [
+      {
+        title: "Sem insights disponiveis",
+        message: "Nao foi possivel gerar insights no momento.",
+        type: "general",
+      },
+    ];
   } catch (error) {
     console.error("AI API Error:", error);
-    return "Nao foi possivel gerar insights no momento.";
+    return [
+      {
+        title: "Falha ao analisar",
+        message: "Nao foi possivel gerar insights no momento.",
+        type: "general",
+      },
+    ];
   }
 };
 
@@ -126,8 +359,26 @@ export const suggestBudget = async (income: number, expenses: number): Promise<a
 
 /**
  * Gera o prompt do sistema para extracao de transacoes
+ * Uses dynamic categories from database with fallback to constants
  */
-const getExtractionSystemPrompt = (referenceYear?: number): string => {
+const getExtractionSystemPrompt = async (referenceYear?: number): Promise<string> => {
+  // Load dynamic categories from database, fallback to constants
+  let expenseCategoryNames: string[];
+  let incomeCategoryNames: string[];
+  
+  try {
+    const [dbExpenseNames, dbIncomeNames] = await Promise.all([
+      getCategoryNamesByType(TransactionType.EXPENSE),
+      getCategoryNamesByType(TransactionType.INCOME),
+    ]);
+    expenseCategoryNames = dbExpenseNames.length > 0 ? dbExpenseNames : EXPENSE_CATEGORY_NAMES;
+    incomeCategoryNames = dbIncomeNames.length > 0 ? dbIncomeNames : INCOME_CATEGORY_NAMES;
+  } catch (error) {
+    console.warn('Failed to load dynamic categories for AI, using defaults:', error);
+    expenseCategoryNames = EXPENSE_CATEGORY_NAMES;
+    incomeCategoryNames = INCOME_CATEGORY_NAMES;
+  }
+
   const yearInstruction = referenceYear 
     ? `Use o ano ${referenceYear} para TODAS as transacoes, ignorando qualquer ano diferente que apareça no documento.`
     : `IMPORTANTE sobre o ANO:
@@ -146,8 +397,8 @@ Para cada transacao, identifique:
 - amount: Valor absoluto (sempre positivo)
 - type: "INCOME" para entradas/creditos ou "EXPENSE" para saidas/debitos/compras
 - category: Categorize baseado na descricao. Use APENAS estas categorias:
-  - Para EXPENSE: ${EXPENSE_CATEGORY_NAMES.join(', ')}
-  - Para INCOME: ${INCOME_CATEGORY_NAMES.join(', ')}
+  - Para EXPENSE: ${expenseCategoryNames.join(', ')}
+  - Para INCOME: ${incomeCategoryNames.join(', ')}
 - confidence: Sua confianca na extracao (0.0 a 1.0)
 
 ${yearInstruction}
@@ -256,7 +507,7 @@ export const extractTransactionsFromText = async (
   rawText: string,
   referenceYear?: number
 ): Promise<ExtractedTransaction[]> => {
-  const systemPrompt = getExtractionSystemPrompt(referenceYear);
+  const systemPrompt = await getExtractionSystemPrompt(referenceYear);
 
   try {
     const result = await createChatCompletion(
@@ -290,7 +541,7 @@ export const extractTransactionsFromImage = async (
   imageBase64: string,
   referenceYear?: number
 ): Promise<ExtractedTransaction[]> => {
-  const systemPrompt = getExtractionSystemPrompt(referenceYear);
+  const systemPrompt = await getExtractionSystemPrompt(referenceYear);
 
   try {
     const result = await createChatCompletion(

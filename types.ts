@@ -36,6 +36,14 @@ export interface AIResponse {
   actionableItem?: string;
 }
 
+export type AIInsightType = 'cashflow' | 'anomaly' | 'education' | 'general';
+
+export interface AIInsight {
+  title: string;
+  message: string;
+  type: AIInsightType;
+}
+
 export interface ExtractedTransaction {
   id: string;
   selected: boolean;
@@ -108,4 +116,20 @@ export interface MetaWithProgress extends Meta {
   percentComplete: number;
   amountRemaining: number;
   daysRemaining?: number;
+}
+
+// ============================================================
+// CATEGORIAS (Categories)
+// ============================================================
+
+export interface Category {
+  id: string;
+  name: string;
+  type: TransactionType;
+  color: string;
+  isDefault: boolean;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
 }
