@@ -1,4 +1,5 @@
 import initSqlJs, { Database } from 'sql.js';
+import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import {
   Transaction,
   TransactionType,
@@ -16,10 +17,16 @@ import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
 } from '../constants';
+import { getCurrentMonthKey, getMonthDateRange } from '../utils/months';
 
 const DB_STORAGE_KEY = 'gastos_io_db';
 
 let db: Database | null = null;
+
+const resolveSqlWasmFile = (file: string): string => {
+  if (file === 'sql-wasm.wasm') return sqlWasmUrl;
+  return file;
+};
 
 // ============================================================
 // HELPER FUNCTIONS
@@ -45,6 +52,7 @@ const rowToTransaction = (row: any[]): Transaction => ({
   category: row[3] as string,
   amount: row[4] as number,
   type: row[5] as TransactionType,
+  time: (row[6] as string | null) ?? undefined,
 });
 
 /**
@@ -155,7 +163,7 @@ export const initDatabase = async (): Promise<Database> => {
   if (db) return db;
 
   const SQL = await initSqlJs({
-    locateFile: (file) => `https://sql.js.org/dist/${file}`,
+    locateFile: resolveSqlWasmFile,
   });
 
   // Try to restore from localStorage
@@ -180,9 +188,23 @@ export const initDatabase = async (): Promise<Database> => {
       description TEXT NOT NULL,
       category TEXT NOT NULL,
       amount REAL NOT NULL,
-      type TEXT NOT NULL
+      type TEXT NOT NULL,
+      time TEXT
     );
   `);
+
+  // Migration: Add time column if it doesn't exist
+  try {
+    const columns = db.exec("PRAGMA table_info(transactions)");
+    const hasTimeColumn = columns.length > 0 && 
+      columns[0].values.some((col: any[]) => col[1] === 'time');
+    
+    if (!hasTimeColumn) {
+      db.run("ALTER TABLE transactions ADD COLUMN time TEXT");
+    }
+  } catch (error) {
+    console.error('Migration error:', error);
+  }
 
   db.run(`
     CREATE TABLE IF NOT EXISTS patrimonio (
@@ -326,8 +348,8 @@ export const addTransaction = async (
   const newTransaction: Transaction = { id, ...transaction };
 
   database.run(
-    `INSERT INTO transactions (id, date, description, category, amount, type) 
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO transactions (id, date, description, category, amount, type, time) 
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [
       newTransaction.id,
       newTransaction.date,
@@ -335,6 +357,7 @@ export const addTransaction = async (
       newTransaction.category,
       newTransaction.amount,
       newTransaction.type,
+      newTransaction.time || null,
     ]
   );
 
@@ -344,7 +367,14 @@ export const addTransaction = async (
 
 export const getAllTransactions = async (): Promise<Transaction[]> => {
   const database = await ensureDb();
-  const result = database.exec('SELECT * FROM transactions ORDER BY date DESC');
+  const result = database.exec(
+    `SELECT * FROM transactions
+     ORDER BY
+       date DESC,
+       CASE WHEN time IS NULL OR time = '' THEN 1 ELSE 0 END ASC,
+       time DESC,
+       rowid DESC`
+  );
   return extractResults(result, rowToTransaction);
 };
 
@@ -374,7 +404,7 @@ export const updateTransaction = async (
 
   database.run(
     `UPDATE transactions 
-     SET date = ?, description = ?, category = ?, amount = ?, type = ?
+     SET date = ?, description = ?, category = ?, amount = ?, type = ?, time = ?
      WHERE id = ?`,
     [
       transaction.date,
@@ -382,6 +412,7 @@ export const updateTransaction = async (
       transaction.category,
       transaction.amount,
       transaction.type,
+      transaction.time || null,
       transaction.id,
     ]
   );
@@ -506,7 +537,7 @@ export const isDatabaseEmpty = async (): Promise<boolean> => {
 
 export const importDatabase = async (data: Uint8Array): Promise<void> => {
   const SQL = await initSqlJs({
-    locateFile: (file) => `https://sql.js.org/dist/${file}`,
+    locateFile: resolveSqlWasmFile,
   });
   
   if (db) {
@@ -528,9 +559,9 @@ export const importTransactions = async (
     const id = crypto.randomUUID();
     
     database.run(
-      `INSERT INTO transactions (id, date, description, category, amount, type) 
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [id, t.date, t.description, t.category, t.amount, t.type]
+      `INSERT INTO transactions (id, date, description, category, amount, type, time) 
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [id, t.date, t.description, t.category, t.amount, t.type, t.time || null]
     );
     
     imported++;
@@ -565,22 +596,8 @@ export const runStatement = async (sql: string, params?: any[]): Promise<void> =
 // ============================================================
 
 export const getCurrentMonthTransactions = async (): Promise<Transaction[]> => {
-  const database = await ensureDb();
-
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const startDate = `${year}-${month}-01`;
-  const endDate = `${year}-${month}-31`;
-
-  const result = database.exec(
-    `SELECT * FROM transactions 
-     WHERE date >= ? AND date <= ?
-     ORDER BY date DESC`,
-    [startDate, endDate]
-  );
-
-  return extractResults(result, rowToTransaction);
+  const { startDate, endDate } = getMonthDateRange(getCurrentMonthKey());
+  return getTransactionsByPeriod(startDate, endDate);
 };
 
 export const getTransactionsByPeriod = async (
@@ -592,7 +609,11 @@ export const getTransactionsByPeriod = async (
   const result = database.exec(
     `SELECT * FROM transactions 
      WHERE date >= ? AND date <= ?
-     ORDER BY date DESC`,
+     ORDER BY
+       date DESC,
+       CASE WHEN time IS NULL OR time = '' THEN 1 ELSE 0 END ASC,
+       time DESC,
+       rowid DESC`,
     [startDate, endDate]
   );
 
@@ -600,13 +621,12 @@ export const getTransactionsByPeriod = async (
 };
 
 export const getCurrentMonthByCategory = async (): Promise<{ category: string; total: number; type: TransactionType }[]> => {
-  const database = await ensureDb();
+  return getMonthByCategory(getCurrentMonthKey());
+};
 
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const startDate = `${year}-${month}-01`;
-  const endDate = `${year}-${month}-31`;
+export const getMonthByCategory = async (month: string): Promise<{ category: string; total: number; type: TransactionType }[]> => {
+  const database = await ensureDb();
+  const { startDate, endDate } = getMonthDateRange(month);
 
   const result = database.exec(
     `SELECT category, SUM(amount) as total, type 
@@ -626,12 +646,7 @@ export const getCurrentMonthByCategory = async (): Promise<{ category: string; t
 
 export const getCurrentMonthTotals = async (): Promise<{ income: number; expenses: number; balance: number }> => {
   const database = await ensureDb();
-
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const startDate = `${year}-${month}-01`;
-  const endDate = `${year}-${month}-31`;
+  const { startDate, endDate } = getMonthDateRange(getCurrentMonthKey());
 
   const result = database.exec(
     `SELECT 
@@ -683,7 +698,11 @@ export const searchTransactions = async (searchTerm: string): Promise<Transactio
   const result = database.exec(
     `SELECT * FROM transactions
      WHERE description LIKE ?
-     ORDER BY date DESC`,
+     ORDER BY
+       date DESC,
+       CASE WHEN time IS NULL OR time = '' THEN 1 ELSE 0 END ASC,
+       time DESC,
+       rowid DESC`,
     [`%${searchTerm}%`]
   );
 
@@ -808,51 +827,77 @@ export const processRecorrencias = async (): Promise<Transaction[]> => {
         continue;
       }
 
-      // Calculate the expected date for this month
-      const expectedDay = Math.min(rec.dayOfMonth, new Date(currentYear, currentMonth + 1, 0).getDate());
-      const expectedDateThisMonth = new Date(currentYear, currentMonth, expectedDay);
-      const expectedDateStr = expectedDateThisMonth.toISOString().split('T')[0];
+      // Determina o ponto de partida: mês seguinte ao último gerado, ou mês de início
+      const recStartDate = new Date(rec.startDate);
+      let iterYear: number;
+      let iterMonth: number;
 
-      // Check if we already generated for this month
       if (rec.lastGeneratedDate) {
         const lastGenDate = new Date(rec.lastGeneratedDate);
-        if (lastGenDate.getFullYear() === currentYear && lastGenDate.getMonth() === currentMonth) {
-          continue;
+        iterMonth = lastGenDate.getMonth() + 1;
+        iterYear = lastGenDate.getFullYear();
+        if (iterMonth > 11) {
+          iterMonth = 0;
+          iterYear++;
         }
+      } else {
+        iterMonth = recStartDate.getMonth();
+        iterYear = recStartDate.getFullYear();
       }
 
-      // Only generate if the day has arrived
-      if (currentDay >= expectedDay) {
-        // Verificação de duplicata por conteúdo: checa se já existe transação idêntica
-        const existing = database.exec(
-          `SELECT id FROM transactions 
-           WHERE date = ? AND description = ? AND category = ? AND amount = ? AND type = ?`,
-          [expectedDateStr, rec.description, rec.category, rec.amount, rec.type]
-        );
+      // Itera do ponto de partida até o mês atual, backfillando meses perdidos
+      // (ex.: recorrência do dia 31 em mês de 30 dias quando o usuário não logou no dia)
+      while (
+        iterYear < currentYear ||
+        (iterYear === currentYear && iterMonth <= currentMonth)
+      ) {
+        const daysInIterMonth = new Date(iterYear, iterMonth + 1, 0).getDate();
+        const expectedDay = Math.min(rec.dayOfMonth, daysInIterMonth);
+        const expectedDate = new Date(iterYear, iterMonth, expectedDay);
+        const expectedDateStr = expectedDate.toISOString().split('T')[0];
 
-        if (existing.length > 0 && existing[0].values.length > 0) {
-          // Transação já existe, apenas atualizar lastGeneratedDate para evitar reprocessamento
-          await updateRecorrencia({
-            ...rec,
-            lastGeneratedDate: expectedDateStr,
-          });
-          continue;
+        // Só gera se o dia esperado já chegou
+        const isCurrentMonth = iterYear === currentYear && iterMonth === currentMonth;
+        const hasArrived = isCurrentMonth ? currentDay >= expectedDay : expectedDate <= today;
+
+        if (hasArrived) {
+          // Verificação de duplicata por conteúdo: checa se já existe transação idêntica
+          const existing = database.exec(
+            `SELECT id FROM transactions 
+             WHERE date = ? AND description = ? AND category = ? AND amount = ? AND type = ?`,
+            [expectedDateStr, rec.description, rec.category, rec.amount, rec.type]
+          );
+
+          if (existing.length > 0 && existing[0].values.length > 0) {
+            // Transação já existe, apenas atualizar lastGeneratedDate para evitar reprocessamento
+            await updateRecorrencia({
+              ...rec,
+              lastGeneratedDate: expectedDateStr,
+            });
+          } else {
+            const newTransaction = await addTransaction({
+              date: expectedDateStr,
+              description: rec.description,
+              category: rec.category,
+              amount: rec.amount,
+              type: rec.type,
+            });
+
+            generatedTransactions.push(newTransaction);
+
+            await updateRecorrencia({
+              ...rec,
+              lastGeneratedDate: expectedDateStr,
+            });
+          }
         }
 
-        const newTransaction = await addTransaction({
-          date: expectedDateStr,
-          description: rec.description,
-          category: rec.category,
-          amount: rec.amount,
-          type: rec.type,
-        });
-
-        generatedTransactions.push(newTransaction);
-
-        await updateRecorrencia({
-          ...rec,
-          lastGeneratedDate: expectedDateStr,
-        });
+        // Avança para o próximo mês
+        iterMonth++;
+        if (iterMonth > 11) {
+          iterMonth = 0;
+          iterYear++;
+        }
       }
     }
 
@@ -969,6 +1014,19 @@ export const getOrcamentosByMonth = async (month: string): Promise<Orcamento[]> 
   return extractResults(result, rowToOrcamento);
 };
 
+export const getAvailableOrcamentoMonths = async (): Promise<string[]> => {
+  const database = await ensureDb();
+  const result = database.exec(
+    `SELECT month
+     FROM orcamentos
+     GROUP BY month
+     HAVING COUNT(*) > 0
+     ORDER BY month DESC`
+  );
+
+  return extractResults(result, (row) => row[0] as string);
+};
+
 export const getOrcamento = async (category: string, month: string): Promise<Orcamento | null> => {
   const database = await ensureDb();
   const result = database.exec(
@@ -1002,11 +1060,12 @@ export const deleteOrcamento = async (id: string): Promise<void> => {
 };
 
 export const getCurrentMonthOrcamentosWithSpending = async (): Promise<OrcamentoWithSpending[]> => {
-  const now = new Date();
-  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  return getOrcamentosWithSpendingByMonth(getCurrentMonthKey());
+};
 
+export const getOrcamentosWithSpendingByMonth = async (month: string): Promise<OrcamentoWithSpending[]> => {
   const orcamentos = await getOrcamentosByMonth(month);
-  const categorySpending = await getCurrentMonthByCategory();
+  const categorySpending = await getMonthByCategory(month);
 
   return orcamentos.map((orc) => {
     const spending = categorySpending.find(
@@ -1027,11 +1086,12 @@ export const getCurrentMonthOrcamentosWithSpending = async (): Promise<Orcamento
   });
 };
 
-export const copyOrcamentosFromPreviousMonth = async (): Promise<Orcamento[]> => {
+export const copyOrcamentosFromPreviousMonth = async (targetMonth?: string): Promise<Orcamento[]> => {
   const now = new Date();
-  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const currentMonth = targetMonth ?? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
-  const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const [year, month] = currentMonth.split('-').map(Number);
+  const prevDate = new Date(year, month - 1, 1);
   const prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
 
   const prevOrcamentos = await getOrcamentosByMonth(prevMonth);

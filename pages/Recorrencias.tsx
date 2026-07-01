@@ -74,7 +74,7 @@ export const Recorrencias = () => {
           <h4 className="font-bold uppercase text-lg">{r.description}</h4>
           <p className="font-mono text-xs text-gray-500">
             <Calendar size={12} className="inline mr-1" />
-            Dia {r.dayOfMonth} de cada mes - {r.category}
+            Dia {r.dayOfMonth} de cada mês - {r.category}
           </p>
         </div>
       </div>
@@ -121,10 +121,10 @@ export const Recorrencias = () => {
   return (
     <div className="space-y-8">
       <header className="border-b-3 border-brutal-border pb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <h2 className="text-4xl md:text-6xl font-black uppercase tracking-tighter">Recorrencias</h2>
+        <h2 className="text-4xl md:text-6xl font-black uppercase tracking-tighter">Recorrências</h2>
         <BrutalButton onClick={() => setIsModalOpen(true)}>
           <Plus size={16} className="inline mr-2" />
-          Nova Recorrencia
+          Nova Recorrência
         </BrutalButton>
       </header>
 
@@ -137,10 +137,10 @@ export const Recorrencias = () => {
           ) : recorrencias.length === 0 ? (
             <div className="bg-white border-3 border-brutal-border p-8 shadow-hard text-center">
               <p className="font-bold uppercase text-gray-500 mb-4">
-                Nenhuma recorrencia cadastrada.
+                Nenhuma recorrência cadastrada.
               </p>
               <BrutalButton onClick={() => setIsModalOpen(true)}>
-                Adicionar Primeira Recorrencia
+                Adicionar Primeira Recorrência
               </BrutalButton>
             </div>
           ) : (
@@ -170,7 +170,7 @@ export const Recorrencias = () => {
                 <p className="font-black text-2xl text-brutal-positive">{formatCurrency(totalMonthlyIncome)}</p>
               </div>
               <div>
-                <p className="font-bold uppercase text-xs text-gray-600">Saidas Fixas</p>
+                <p className="font-bold uppercase text-xs text-gray-600">Saídas Fixas</p>
                 <p className="font-black text-2xl">{formatCurrency(totalMonthlyExpenses)}</p>
               </div>
               <div className="border-t-2 border-brutal-border pt-4">
@@ -183,7 +183,7 @@ export const Recorrencias = () => {
           </BrutalCard>
 
           <div className="bg-white border-3 border-brutal-border p-6 shadow-hard text-black">
-            <h3 className="font-black uppercase text-2xl mb-2">Estatisticas</h3>
+            <h3 className="font-black uppercase text-2xl mb-2">Estatísticas</h3>
             <div className="space-y-2 font-mono text-sm">
               <p>
                 Total: <span className="font-bold">{recorrencias.length}</span>

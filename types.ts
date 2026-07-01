@@ -10,6 +10,7 @@ export interface Transaction {
   category: string;
   amount: number;
   type: TransactionType;
+  time?: string; // Formato HH:mm (ex: "14:30")
 }
 
 export interface Patrimonio {

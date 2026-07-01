@@ -69,14 +69,14 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
     // Validate file type
     const validTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
     if (!validTypes.includes(file.type)) {
-      setError('Formato nao suportado. Use PDF, PNG, JPEG ou WebP.');
+      setError('Formato não suportado. Use PDF, PNG, JPEG ou WebP.');
       setStep('error');
       return;
     }
 
     // Validate file size (max 10MB)
     if (file.size > 10 * 1024 * 1024) {
-      setError('Arquivo muito grande. Maximo 10MB.');
+      setError('Arquivo muito grande. Máximo 10MB.');
       setStep('error');
       return;
     }
@@ -104,7 +104,7 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
 
         // Try Vision AI first for PDF pages
         try {
-          setProcessingStatus('Analisando paginas com Vision AI...');
+          setProcessingStatus('Analisando páginas com Vision AI...');
           setProcessingProgress(35);
           
           transactions = await extractTransactionsFromMultipleImages(
@@ -118,7 +118,7 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
         } catch (visionError) {
           // Fallback to OCR + Text extraction
           console.warn('Vision AI falhou para PDF, usando OCR fallback:', visionError);
-          setProcessingStatus('Vision AI indisponivel. Usando OCR...');
+          setProcessingStatus('Vision AI indisponível. Usando OCR...');
           setProcessingProgress(40);
 
           const ocrResult = await extractTextFromMultipleImages(imageDataUrls, (progress) => {
@@ -127,7 +127,7 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
           });
 
           if (!ocrResult.text.trim()) {
-            throw new Error('Nao foi possivel extrair texto do documento.');
+            throw new Error('Não foi possível extrair texto do documento.');
           }
 
           setProcessingStatus('Analisando texto com IA...');
@@ -148,7 +148,7 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
         } catch (visionError) {
           // Fallback to OCR + Text extraction
           console.warn('Vision AI falhou para imagem, usando OCR fallback:', visionError);
-          setProcessingStatus('Vision AI indisponivel. Usando OCR...');
+          setProcessingStatus('Vision AI indisponível. Usando OCR...');
           setProcessingProgress(25);
 
           const ocrResult = await extractTextFromImage(dataUrl, (progress) => {
@@ -157,7 +157,7 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
           });
 
           if (!ocrResult.text.trim()) {
-            throw new Error('Nao foi possivel extrair texto da imagem.');
+            throw new Error('Não foi possível extrair texto da imagem.');
           }
 
           setProcessingStatus('Analisando texto com IA...');
@@ -169,7 +169,7 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
       setProcessingProgress(100);
       
       if (transactions.length === 0) {
-        setError('Nenhuma transacao encontrada no documento. Verifique se o arquivo contem um extrato ou fatura.');
+        setError('Nenhuma transação encontrada no documento. Verifique se o arquivo contém um extrato ou fatura.');
         setStep('error');
         return;
       }
@@ -232,7 +232,7 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
   const handleImport = async () => {
     const selectedTransactions = extractedTransactions.filter(t => t.selected);
     if (selectedTransactions.length === 0) {
-      setError('Selecione pelo menos uma transacao para importar.');
+      setError('Selecione pelo menos uma transação para importar.');
       return;
     }
 
@@ -254,7 +254,7 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
       setStep('success');
     } catch (err) {
       console.error('Error importing transactions:', err);
-      setError('Erro ao importar transacoes. Tente novamente.');
+      setError('Erro ao importar transações. Tente novamente.');
     } finally {
       setImporting(false);
     }
@@ -268,14 +268,14 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
       {step === 'upload' && (
         <div className="space-y-6">
           <p className="text-sm text-gray-600">
-            Envie um PDF ou imagem de extrato bancario ou fatura de cartao. 
-            A IA ira extrair automaticamente as transacoes.
+            Envie um PDF ou imagem de extrato bancário ou fatura de cartão. 
+            A IA irá extrair automaticamente as transações.
           </p>
 
           {/* Reference Year Field */}
           <div className="space-y-2">
             <label className="block text-xs font-bold uppercase text-gray-700">
-              Ano de referencia (opcional)
+              Ano de referência (opcional)
             </label>
             <div className="flex items-center gap-3">
               <input
@@ -288,7 +288,7 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
                 className="w-32 bg-white border-3 border-brutal-border p-2 font-mono text-sm focus:outline-none"
               />
               <span className="text-xs text-gray-500">
-                Se informado, todas as transacoes usarao este ano
+                Se informado, todas as transações usarão este ano
               </span>
             </div>
           </div>
@@ -357,7 +357,7 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <p className="text-sm">
-              <span className="font-bold">{extractedTransactions.length}</span> transacoes encontradas
+              <span className="font-bold">{extractedTransactions.length}</span> transações encontradas
             </p>
             <button
               onClick={toggleAll}
@@ -413,7 +413,7 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
                     value={t.description}
                     onChange={(e) => updateTransaction(t.id, 'description', e.target.value)}
                     className="w-full bg-white border-2 border-brutal-border p-2 font-mono text-xs focus:outline-none"
-                    placeholder="Descricao"
+                    placeholder="Descrição"
                   />
                   
                   <div className="grid grid-cols-3 gap-2">
@@ -483,7 +483,7 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
               disabled={importing || selectedCount === 0}
               className="flex-1"
             >
-              {importing ? 'Importando...' : `Importar ${selectedCount} transacoes`}
+              {importing ? 'Importando...' : `Importar ${selectedCount} transações`}
             </BrutalButton>
           </div>
         </div>
@@ -496,9 +496,9 @@ export const ImportPDFModal = ({ isOpen, onClose }: ImportPDFModalProps) => {
             <Check size={32} />
           </div>
           <div>
-            <p className="font-bold uppercase text-lg">Importacao concluida!</p>
+            <p className="font-bold uppercase text-lg">Importação concluída!</p>
             <p className="text-sm text-gray-500 mt-2">
-              {importedCount} transacoes foram adicionadas com sucesso.
+              {importedCount} transações foram adicionadas com sucesso.
             </p>
           </div>
           <BrutalButton onClick={handleClose}>

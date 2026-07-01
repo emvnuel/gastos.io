@@ -11,16 +11,19 @@ interface TransactionFormModalProps {
   onClose: () => void;
   /** Transaction to edit. If null, modal is in "add" mode */
   transaction?: Transaction | null;
+  /** Transaction to clone. If provided, modal is in "clone" mode */
+  cloneFromTransaction?: Transaction | null;
 }
 
 /**
- * Unified modal for adding and editing transactions.
- * Mode is determined by the presence of the `transaction` prop.
+ * Unified modal for adding, editing, and cloning transactions.
+ * Mode is determined by the presence of `transaction` or `cloneFromTransaction` props.
  */
-export const TransactionFormModal = ({ isOpen, onClose, transaction }: TransactionFormModalProps) => {
+export const TransactionFormModal = ({ isOpen, onClose, transaction, cloneFromTransaction }: TransactionFormModalProps) => {
   const { addTransaction, updateTransaction } = useTransactions();
   const { getByType, getDefaultByType } = useCategorias();
   const isEditMode = !!transaction;
+  const isCloneMode = !!cloneFromTransaction;
 
   // Helper to get default category name for a type
   const getDefaultCategoryName = (t: TransactionType): string => {
@@ -32,7 +35,7 @@ export const TransactionFormModal = ({ isOpen, onClose, transaction }: Transacti
     const activeCategories = getByType(t);
     const options = activeCategories.map(c => ({ value: c.name, label: c.name }));
     
-    // If editing and current category is inactive, include it in the options
+    // If editing/cloning and current category is inactive, include it in the options
     if (currentCategory && !activeCategories.some(c => c.name === currentCategory)) {
       const inactiveCategories = getByType(t, { includeInactive: true });
       const inactiveCategory = inactiveCategories.find(c => c.name === currentCategory);
@@ -49,17 +52,18 @@ export const TransactionFormModal = ({ isOpen, onClose, transaction }: Transacti
   const [category, setCategory] = useState('');
   const [amount, setAmount] = useState(0);
   const [date, setDate] = useState(getTodayISO());
+  const [time, setTime] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Initialize category when component mounts or categories load
   useEffect(() => {
-    if (!category && !transaction) {
+    if (!category && !transaction && !cloneFromTransaction) {
       setCategory(getDefaultCategoryName(TransactionType.EXPENSE));
     }
   }, [getDefaultByType]);
 
-  // Populate form when transaction changes (edit mode)
+  // Populate form when transaction or cloneFromTransaction changes
   useEffect(() => {
     if (transaction) {
       setType(transaction.type);
@@ -67,12 +71,21 @@ export const TransactionFormModal = ({ isOpen, onClose, transaction }: Transacti
       setCategory(transaction.category);
       setAmount(transaction.amount);
       setDate(transaction.date);
+      setTime(transaction.time || '');
+      setError(null);
+    } else if (cloneFromTransaction) {
+      setType(cloneFromTransaction.type);
+      setDescription(cloneFromTransaction.description);
+      setCategory(cloneFromTransaction.category);
+      setAmount(cloneFromTransaction.amount);
+      setDate(cloneFromTransaction.date);
+      setTime(cloneFromTransaction.time || '');
       setError(null);
     } else {
       // Reset to defaults for add mode
       resetForm();
     }
-  }, [transaction]);
+  }, [transaction, cloneFromTransaction]);
 
   const resetForm = () => {
     setType(TransactionType.EXPENSE);
@@ -80,13 +93,14 @@ export const TransactionFormModal = ({ isOpen, onClose, transaction }: Transacti
     setCategory(getDefaultCategoryName(TransactionType.EXPENSE));
     setAmount(0);
     setDate(getTodayISO());
+    setTime('');
     setError(null);
   };
 
-  // Get category options for current type, including inactive if editing
+  // Get category options for current type, including inactive if editing or cloning
   const categories = useMemo(() => 
-    getCategoryOptions(type, isEditMode ? transaction?.category : undefined),
-    [type, transaction, getByType]
+    getCategoryOptions(type, isEditMode ? transaction?.category : isCloneMode ? cloneFromTransaction?.category : undefined),
+    [type, transaction, cloneFromTransaction, getByType]
   );
 
   const handleTypeChange = (newType: TransactionType) => {
@@ -105,17 +119,17 @@ export const TransactionFormModal = ({ isOpen, onClose, transaction }: Transacti
 
     // Validation
     if (!description.trim()) {
-      setError('Descricao e obrigatoria.');
+      setError('Descrição é obrigatória.');
       return;
     }
 
     if (isNaN(amount) || amount <= 0) {
-      setError('Valor invalido. Digite um numero positivo.');
+      setError('Valor inválido. Digite um número positivo.');
       return;
     }
 
     if (!date) {
-      setError('Data e obrigatoria.');
+      setError('Data é obrigatória.');
       return;
     }
 
@@ -130,6 +144,7 @@ export const TransactionFormModal = ({ isOpen, onClose, transaction }: Transacti
           category,
           amount,
           date,
+          time: time || undefined,
         });
       } else {
         await addTransaction({
@@ -138,6 +153,7 @@ export const TransactionFormModal = ({ isOpen, onClose, transaction }: Transacti
           category,
           amount,
           date,
+          time: time || undefined,
         });
         resetForm();
       }
@@ -145,8 +161,8 @@ export const TransactionFormModal = ({ isOpen, onClose, transaction }: Transacti
       onClose();
     } catch (err) {
       setError(isEditMode 
-        ? 'Erro ao atualizar transacao. Tente novamente.' 
-        : 'Erro ao adicionar transacao. Tente novamente.'
+        ? 'Erro ao atualizar transação. Tente novamente.' 
+        : 'Erro ao adicionar transação. Tente novamente.'
       );
     } finally {
       setLoading(false);
@@ -158,8 +174,8 @@ export const TransactionFormModal = ({ isOpen, onClose, transaction }: Transacti
     onClose();
   };
 
-  const title = isEditMode ? 'Editar Transacao' : 'Nova Transação';
-  const submitLabel = isEditMode ? 'Salvar' : 'Adicionar';
+  const title = isEditMode ? 'Editar Transação' : isCloneMode ? 'Clonar Transação' : 'Nova Transação';
+  const submitLabel = isEditMode ? 'Salvar' : isCloneMode ? 'Clonar' : 'Adicionar';
 
   return (
     <BrutalModal isOpen={isOpen} onClose={handleClose} title={title}>
@@ -179,7 +195,7 @@ export const TransactionFormModal = ({ isOpen, onClose, transaction }: Transacti
         {/* Description */}
         <div>
           <label className="block font-bold uppercase text-xs mb-2 tracking-wider">
-            Descricao
+            Descrição
           </label>
           <BrutalInput
             type="text"
@@ -224,6 +240,19 @@ export const TransactionFormModal = ({ isOpen, onClose, transaction }: Transacti
             value={date}
             onChange={(e) => setDate(e.target.value)}
             required
+          />
+        </div>
+
+        {/* Time */}
+        <div>
+          <label className="block font-bold uppercase text-xs mb-2 tracking-wider">
+            Hora (opcional)
+          </label>
+          <BrutalInput
+            type="time"
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+            placeholder="00:00"
           />
         </div>
 
@@ -272,4 +301,16 @@ export const EditTransactionModal = ({
   transaction: Transaction | null;
 }) => (
   <TransactionFormModal isOpen={isOpen} onClose={onClose} transaction={transaction} />
+);
+
+export const CloneTransactionModal = ({ 
+  isOpen, 
+  onClose, 
+  transaction 
+}: { 
+  isOpen: boolean; 
+  onClose: () => void; 
+  transaction: Transaction | null;
+}) => (
+  <TransactionFormModal isOpen={isOpen} onClose={onClose} cloneFromTransaction={transaction} />
 );

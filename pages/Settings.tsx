@@ -43,7 +43,7 @@ export const Settings = () => {
     const name = type === TransactionType.EXPENSE ? newExpenseName.trim() : newIncomeName.trim();
     
     if (!name) {
-      setFormError('Nome da categoria e obrigatorio.');
+      setFormError('Nome da categoria é obrigatório.');
       return;
     }
 
@@ -52,7 +52,7 @@ export const Settings = () => {
       (c) => c.name.toLowerCase() === name.toLowerCase() && c.type === type
     );
     if (existing) {
-      setFormError('Ja existe uma categoria com esse nome.');
+      setFormError('Já existe uma categoria com esse nome.');
       return;
     }
 
@@ -87,7 +87,7 @@ export const Settings = () => {
 
   const handleSaveEdit = async (category: Category) => {
     if (!editingName.trim()) {
-      setFormError('Nome da categoria e obrigatorio.');
+      setFormError('Nome da categoria é obrigatório.');
       return;
     }
 
@@ -99,7 +99,7 @@ export const Settings = () => {
         c.type === category.type
     );
     if (existing) {
-      setFormError('Ja existe uma categoria com esse nome.');
+      setFormError('Já existe uma categoria com esse nome.');
       return;
     }
 
@@ -136,7 +136,7 @@ export const Settings = () => {
   const handleToggleActive = async (category: Category) => {
     // Prevent deactivating the default category
     if (category.isActive && category.isDefault) {
-      setFormError('Defina outra categoria como padrao antes de desativar esta.');
+      setFormError('Defina outra categoria como padrão antes de desativar esta.');
       return;
     }
 
@@ -156,7 +156,7 @@ export const Settings = () => {
     
     // Can't set inactive category as default
     if (!category.isActive) {
-      setFormError('Ative a categoria antes de defini-la como padrao.');
+      setFormError('Ative a categoria antes de defini-la como padrão.');
       return;
     }
 
@@ -165,7 +165,7 @@ export const Settings = () => {
       setFormError(null);
       await setDefaultCategory(category.id, category.type);
     } catch (err) {
-      setFormError('Erro ao definir categoria padrao.');
+      setFormError('Erro ao definir categoria padrão.');
     } finally {
       setActionLoading(null);
     }
@@ -173,7 +173,7 @@ export const Settings = () => {
 
   const openDeleteModal = async (category: Category) => {
     if (category.isDefault) {
-      setFormError('Nao e possivel excluir a categoria padrao. Defina outra antes.');
+      setFormError('Não é possível excluir a categoria padrão. Defina outra antes.');
       return;
     }
 
@@ -206,7 +206,7 @@ export const Settings = () => {
     const needsReplacement = usageTotal > 0;
 
     if (needsReplacement && !replacementCategory) {
-      setFormError('Selecione uma categoria de substituicao.');
+      setFormError('Selecione uma categoria de substituição.');
       return;
     }
 
@@ -270,7 +270,7 @@ export const Settings = () => {
                 {/* Badges */}
                 {cat.isDefault && (
                   <span className="bg-black text-white text-xs font-bold uppercase px-2 py-0.5">
-                    Padrao
+                    Padrão
                   </span>
                 )}
                 {!cat.isActive && (
@@ -318,7 +318,7 @@ export const Settings = () => {
                           ? 'bg-black text-white cursor-default'
                           : 'hover:bg-black hover:text-white'
                       }`}
-                      title={cat.isDefault ? 'Categoria padrao' : 'Definir como padrao'}
+                      title={cat.isDefault ? 'Categoria padrão' : 'Definir como padrão'}
                     >
                       <Star size={16} fill={cat.isDefault ? 'white' : 'none'} />
                     </button>
@@ -356,7 +356,7 @@ export const Settings = () => {
     return (
       <div className="space-y-8">
         <header className="border-b-3 border-brutal-border pb-6">
-          <h2 className="text-4xl md:text-6xl font-black uppercase tracking-tighter">Configuracoes</h2>
+          <h2 className="text-4xl md:text-6xl font-black uppercase tracking-tighter">Configurações</h2>
         </header>
         <div className="flex items-center justify-center h-64 bg-white border-3 border-brutal-border shadow-hard">
           <p className="font-bold uppercase animate-pulse">Carregando...</p>
@@ -369,7 +369,7 @@ export const Settings = () => {
     <div className="space-y-8 stagger-in">
       <header className="border-b-3 border-brutal-border pb-6">
         <h2 className="text-5xl md:text-8xl font-display uppercase tracking-tight glitch-hover">
-          Configuracoes
+          Configurações
         </h2>
       </header>
 
@@ -452,10 +452,10 @@ export const Settings = () => {
       <div className="bg-brutal-muted border-3 border-brutal-border p-6 shadow-hard">
         <h3 className="font-black uppercase text-lg mb-2">Como funciona</h3>
         <ul className="font-mono text-sm space-y-2 text-gray-700">
-          <li>• <strong>Categoria Padrao:</strong> Sera pre-selecionada em novos formularios.</li>
-          <li>• <strong>Desativar:</strong> A categoria nao aparece em novos formularios, mas mantem dados existentes.</li>
-          <li>• <strong>Cores:</strong> Atribuidas automaticamente e usadas nos graficos.</li>
-          <li>• <strong>Backup:</strong> Categorias sao salvas no banco junto com seus dados.</li>
+          <li>• <strong>Categoria Padrão:</strong> Será pre-selecionada em novos formulários.</li>
+          <li>• <strong>Desativar:</strong> A categoria não aparece em novos formulários, mas mantém dados existentes.</li>
+          <li>• <strong>Cores:</strong> Atribuídas automaticamente e usadas nos gráficos.</li>
+          <li>• <strong>Backup:</strong> Categorias são salvas no banco junto com seus dados.</li>
         </ul>
       </div>
 
@@ -470,16 +470,16 @@ export const Settings = () => {
             <p className="font-bold uppercase text-sm">
               {deleteTarget?.name}
             </p>
-            <p className="text-sm text-gray-600">
-              Esta categoria sera excluida permanentemente.
-            </p>
+              <p className="text-sm text-gray-600">
+                Esta categoria será excluída permanentemente.
+              </p>
           </div>
 
           {deleteUsage && (
             <div className="bg-white border-2 border-brutal-border p-3 font-mono text-xs space-y-1">
-              <p>Transacoes: {deleteUsage.transactions}</p>
-              <p>Recorrencias: {deleteUsage.recorrencias}</p>
-              <p>Orcamentos: {deleteUsage.orcamentos}</p>
+              <p>Transações: {deleteUsage.transactions}</p>
+              <p>Recorrências: {deleteUsage.recorrencias}</p>
+              <p>Orçamentos: {deleteUsage.orcamentos}</p>
             </div>
           )}
 

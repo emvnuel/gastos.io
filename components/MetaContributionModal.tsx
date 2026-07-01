@@ -29,7 +29,7 @@ export const MetaContributionModal = ({ isOpen, onClose, meta }: MetaContributio
     if (!meta) return;
 
     if (isNaN(amount) || amount <= 0) {
-      setError('Valor invalido. Digite um numero positivo.');
+      setError('Valor inválido. Digite um número positivo.');
       return;
     }
 
@@ -39,7 +39,7 @@ export const MetaContributionModal = ({ isOpen, onClose, meta }: MetaContributio
       resetForm();
       onClose();
     } catch (err) {
-      setError('Erro ao adicionar contribuicao. Tente novamente.');
+      setError('Erro ao adicionar contribuição. Tente novamente.');
     } finally {
       setLoading(false);
     }
@@ -56,7 +56,7 @@ export const MetaContributionModal = ({ isOpen, onClose, meta }: MetaContributio
   const remaining = meta.targetAmount - meta.currentAmount;
 
   return (
-    <BrutalModal isOpen={isOpen} onClose={handleClose} title="Adicionar Contribuicao">
+    <BrutalModal isOpen={isOpen} onClose={handleClose} title="Adicionar Contribuição">
       <form onSubmit={handleSubmit} className="space-y-6">
         <div className="bg-brutal-muted p-4 border-2 border-brutal-border">
           <h4 className="font-bold uppercase text-lg">{meta.name}</h4>
@@ -71,7 +71,7 @@ export const MetaContributionModal = ({ isOpen, onClose, meta }: MetaContributio
         {/* Amount */}
         <div>
           <label className="block font-bold uppercase text-xs mb-2 tracking-wider">
-            Valor da Contribuicao (R$)
+            Valor da Contribuição (R$)
           </label>
           <BrutalMoneyInput
             value={amount}

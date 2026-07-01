@@ -33,7 +33,7 @@ export const PatrimonioProvider = ({ children }: { children: React.ReactNode }) 
       setPatrimonio(data);
     } catch (err) {
       console.error('Error fetching patrimonio:', err);
-      setError('Erro ao carregar patrimonio.');
+      setError('Erro ao carregar patrimônio.');
     } finally {
       setLoading(false);
     }
@@ -70,7 +70,7 @@ export const PatrimonioProvider = ({ children }: { children: React.ReactNode }) 
       await refreshHistory(); // Refresh history after update
     } catch (err) {
       console.error('Error updating patrimonio:', err);
-      throw new Error('Erro ao atualizar patrimonio.');
+      throw new Error('Erro ao atualizar patrimônio.');
     }
   };
 

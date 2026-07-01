@@ -107,17 +107,17 @@ export const RecorrenciaFormModal = ({ isOpen, onClose, recorrencia }: Recorrenc
     setError(null);
 
     if (!description.trim()) {
-      setError('Descricao e obrigatoria.');
+      setError('Descrição é obrigatória.');
       return;
     }
 
     if (isNaN(amount) || amount <= 0) {
-      setError('Valor invalido. Digite um numero positivo.');
+      setError('Valor inválido. Digite um número positivo.');
       return;
     }
 
     if (!startDate) {
-      setError('Data de inicio e obrigatoria.');
+      setError('Data de início é obrigatória.');
       return;
     }
 
@@ -153,8 +153,8 @@ export const RecorrenciaFormModal = ({ isOpen, onClose, recorrencia }: Recorrenc
       onClose();
     } catch (err) {
       setError(isEditMode
-        ? 'Erro ao atualizar recorrencia. Tente novamente.'
-        : 'Erro ao adicionar recorrencia. Tente novamente.'
+        ? 'Erro ao atualizar recorrência. Tente novamente.'
+        : 'Erro ao adicionar recorrência. Tente novamente.'
       );
     } finally {
       setLoading(false);
@@ -166,7 +166,7 @@ export const RecorrenciaFormModal = ({ isOpen, onClose, recorrencia }: Recorrenc
     onClose();
   };
 
-  const title = isEditMode ? 'Editar Recorrencia' : 'Nova Recorrencia';
+  const title = isEditMode ? 'Editar Recorrência' : 'Nova Recorrência';
   const submitLabel = isEditMode ? 'Salvar' : 'Adicionar';
 
   return (
@@ -187,7 +187,7 @@ export const RecorrenciaFormModal = ({ isOpen, onClose, recorrencia }: Recorrenc
         {/* Description */}
         <div>
           <label className="block font-bold uppercase text-xs mb-2 tracking-wider">
-            Descricao
+            Descrição
           </label>
           <BrutalInput
             type="text"
@@ -225,7 +225,7 @@ export const RecorrenciaFormModal = ({ isOpen, onClose, recorrencia }: Recorrenc
         {/* Day of Month */}
         <div>
           <label className="block font-bold uppercase text-xs mb-2 tracking-wider">
-            Dia do Mes
+            Dia do Mês
           </label>
           <BrutalSelect
             options={DAY_OF_MONTH_OPTIONS}
@@ -237,7 +237,7 @@ export const RecorrenciaFormModal = ({ isOpen, onClose, recorrencia }: Recorrenc
         {/* Start Date */}
         <div>
           <label className="block font-bold uppercase text-xs mb-2 tracking-wider">
-            Data de Inicio
+            Data de Início
           </label>
           <BrutalInput
             type="date"

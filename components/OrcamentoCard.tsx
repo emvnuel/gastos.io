@@ -1,16 +1,17 @@
 import React from 'react';
 import { OrcamentoWithSpending } from '../types';
 import { formatCurrency } from '../utils/formatters';
-import { AlertTriangle, Pencil, Trash2 } from 'lucide-react';
+import { AlertTriangle, Lock, Pencil, Trash2 } from 'lucide-react';
 
 interface OrcamentoCardProps {
   orcamento: OrcamentoWithSpending;
   onEdit: () => void;
   onDelete: () => void;
   isDeleting?: boolean;
+  isReadOnly?: boolean;
 }
 
-export const OrcamentoCard = ({ orcamento, onEdit, onDelete, isDeleting }: OrcamentoCardProps) => {
+export const OrcamentoCard: React.FC<OrcamentoCardProps> = ({ orcamento, onEdit, onDelete, isDeleting, isReadOnly = false }) => {
   const percentDisplay = Math.min(100, Math.round(orcamento.percentUsed * 100));
 
   const getProgressColor = () => {
@@ -35,18 +36,20 @@ export const OrcamentoCard = ({ orcamento, onEdit, onDelete, isDeleting }: Orcam
               className={orcamento.isOverBudget ? 'text-black' : 'text-yellow-500'}
             />
           )}
+          {isReadOnly && <Lock size={16} className="text-gray-500" />}
           <button
             onClick={onEdit}
-            className="p-1 border border-brutal-border hover:bg-black hover:text-white transition-colors"
-            title="Editar"
+            disabled={isReadOnly}
+            className="p-1 border border-brutal-border hover:bg-black hover:text-white transition-colors disabled:opacity-50 disabled:hover:bg-white disabled:hover:text-black"
+            title={isReadOnly ? 'Somente leitura' : 'Editar'}
           >
             <Pencil size={14} />
           </button>
           <button
             onClick={onDelete}
-            disabled={isDeleting}
-            className="p-1 border border-brutal-border hover:bg-black hover:text-white transition-colors disabled:opacity-50"
-            title="Excluir"
+            disabled={isDeleting || isReadOnly}
+            className="p-1 border border-brutal-border hover:bg-black hover:text-white transition-colors disabled:opacity-50 disabled:hover:bg-white disabled:hover:text-black"
+            title={isReadOnly ? 'Somente leitura' : 'Excluir'}
           >
             <Trash2 size={14} />
           </button>

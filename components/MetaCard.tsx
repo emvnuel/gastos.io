@@ -11,8 +11,12 @@ interface MetaCardProps {
   isDeleting?: boolean;
 }
 
-export const MetaCard = ({ meta, onEdit, onDelete, onContribute, isDeleting }: MetaCardProps) => {
+export const MetaCard: React.FC<MetaCardProps> = ({ meta, onEdit, onDelete, onContribute, isDeleting }) => {
   const percentDisplay = Math.round(meta.percentComplete);
+  const progressColor =
+    meta.isCompleted || percentDisplay > 0 ? 'bg-brutal-positive' : 'bg-gray-300';
+  const progressBadgeColor =
+    meta.isCompleted || percentDisplay > 0 ? 'bg-brutal-positive text-white' : 'bg-gray-300 text-black';
 
   return (
     <div className={`bg-white border-3 border-brutal-border p-4 shadow-hard ${meta.isCompleted ? 'opacity-70' : ''}`}>
@@ -40,7 +44,7 @@ export const MetaCard = ({ meta, onEdit, onDelete, onContribute, isDeleting }: M
             <button
               onClick={onContribute}
               className="p-1 border border-brutal-border hover:bg-brutal-positive hover:text-white transition-colors"
-              title="Adicionar contribuicao"
+              title="Adicionar contribuição"
             >
               <Plus size={14} />
             </button>
@@ -67,7 +71,7 @@ export const MetaCard = ({ meta, onEdit, onDelete, onContribute, isDeleting }: M
       <div className="mb-3">
         <div className="w-full h-6 border-2 border-brutal-border bg-gray-100">
           <div
-            className={`h-full ${meta.isCompleted ? 'bg-brutal-positive' : 'bg-black'} transition-all duration-300`}
+            className={`h-full ${progressColor} transition-all duration-300`}
             style={{ width: `${percentDisplay}%` }}
           />
         </div>
@@ -88,11 +92,9 @@ export const MetaCard = ({ meta, onEdit, onDelete, onContribute, isDeleting }: M
       {/* Progress Percentage */}
       <div className="mt-3 text-center">
         <span
-          className={`text-xs font-bold uppercase px-3 py-1 border border-black ${
-            meta.isCompleted ? 'bg-brutal-positive text-white' : 'bg-black text-white'
-          }`}
+          className={`text-xs font-bold uppercase px-3 py-1 border border-black ${progressBadgeColor}`}
         >
-          {meta.isCompleted ? 'Concluida!' : `${percentDisplay}% concluido`}
+          {meta.isCompleted ? 'Concluída!' : `${percentDisplay}% concluído`}
         </span>
       </div>
 

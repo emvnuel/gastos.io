@@ -438,8 +438,8 @@ export const Reports = () => {
           <h2 className="text-4xl md:text-6xl font-black uppercase tracking-tighter">Relatórios</h2>
         </header>
         <div className="flex flex-col items-center justify-center h-64 bg-white border-3 border-brutal-border shadow-hard p-8">
-          <p className="font-bold uppercase text-gray-500 mb-2">Nenhuma transacao encontrada</p>
-          <p className="font-mono text-sm text-gray-400">Adicione transacoes para visualizar os relatorios.</p>
+          <p className="font-bold uppercase text-gray-500 mb-2">Nenhuma transação encontrada</p>
+          <p className="font-mono text-sm text-gray-400">Adicione transações para visualizar os relatórios.</p>
         </div>
       </div>
     );
@@ -511,7 +511,7 @@ export const Reports = () => {
                     <TrendingUp size={20} className="opacity-60" />
                   </div>
                   <span className="text-4xl font-black tracking-tighter">
-                    R$ {(patrimonioMetrics.current / 1000).toFixed(0)}k
+                    R$ {(patrimonioMetrics.current / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}K
                   </span>
                 </div>
 

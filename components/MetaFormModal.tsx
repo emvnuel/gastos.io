@@ -45,12 +45,12 @@ export const MetaFormModal = ({ isOpen, onClose, meta }: MetaFormModalProps) => 
     setError(null);
 
     if (!name.trim()) {
-      setError('Nome da meta e obrigatorio.');
+      setError('Nome da meta é obrigatório.');
       return;
     }
 
     if (isNaN(targetAmount) || targetAmount <= 0) {
-      setError('Valor alvo invalido. Digite um numero positivo.');
+      setError('Valor alvo inválido. Digite um número positivo.');
       return;
     }
 
@@ -105,7 +105,7 @@ export const MetaFormModal = ({ isOpen, onClose, meta }: MetaFormModalProps) => 
           </label>
           <BrutalInput
             type="text"
-            placeholder="Ex: Viagem, Reserva de Emergencia..."
+            placeholder="Ex: Viagem, Reserva de Emergência..."
             value={name}
             onChange={(e) => setName(e.target.value)}
             required

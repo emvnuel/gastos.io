@@ -98,11 +98,11 @@ export const Layout = ({ children }: { children?: React.ReactNode }) => {
         </div>
 
         <nav className="flex-1 overflow-y-auto overflow-x-hidden">
-          <SidebarLink to="/" icon={LayoutDashboard} label="Visao Geral" isCollapsed={isCollapsed} onNavigate={closeMobileMenu} />
-          <SidebarLink to="/transactions" icon={Receipt} label="Transacoes" isCollapsed={isCollapsed} onNavigate={closeMobileMenu} />
-          <SidebarLink to="/recorrencias" icon={Repeat} label="Recorrencias" isCollapsed={isCollapsed} onNavigate={closeMobileMenu} />
-          <SidebarLink to="/orcamentos" icon={Target} label="Orcamentos" isCollapsed={isCollapsed} onNavigate={closeMobileMenu} />
-          <SidebarLink to="/reports" icon={BarChart3} label="Relatorios" isCollapsed={isCollapsed} onNavigate={closeMobileMenu} />
+          <SidebarLink to="/" icon={LayoutDashboard} label="Visão Geral" isCollapsed={isCollapsed} onNavigate={closeMobileMenu} />
+          <SidebarLink to="/transactions" icon={Receipt} label="Transações" isCollapsed={isCollapsed} onNavigate={closeMobileMenu} />
+          <SidebarLink to="/recorrencias" icon={Repeat} label="Recorrências" isCollapsed={isCollapsed} onNavigate={closeMobileMenu} />
+          <SidebarLink to="/orcamentos" icon={Target} label="Orçamentos" isCollapsed={isCollapsed} onNavigate={closeMobileMenu} />
+          <SidebarLink to="/reports" icon={BarChart3} label="Relatórios" isCollapsed={isCollapsed} onNavigate={closeMobileMenu} />
           <SidebarLink to="/settings" icon={Settings} label="Sistema" isCollapsed={isCollapsed} onNavigate={closeMobileMenu} />
         </nav>
 

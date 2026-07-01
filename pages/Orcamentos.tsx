@@ -9,10 +9,22 @@ import { OrcamentoCard } from '../components/OrcamentoCard';
 import { MetaFormModal } from '../components/MetaFormModal';
 import { MetaCard } from '../components/MetaCard';
 import { MetaContributionModal } from '../components/MetaContributionModal';
+import { MonthSelector } from '../components/MonthSelector';
 import { formatCurrency } from '../utils/formatters';
+import { formatMonthLabel } from '../utils/months';
 
 export const Orcamentos = () => {
-  const { orcamentos, loading: loadingOrcamentos, deleteOrcamento, copyFromPreviousMonth, alerts } = useOrcamentos();
+  const {
+    orcamentos,
+    loading: loadingOrcamentos,
+    deleteOrcamento,
+    copyFromPreviousMonth,
+    alerts,
+    selectedMonth,
+    availableMonths,
+    setSelectedMonth,
+    isReadOnly,
+  } = useOrcamentos();
   const { metas, loading: loadingMetas, deleteMeta } = useMetas();
 
   const [isOrcamentoModalOpen, setIsOrcamentoModalOpen] = useState(false);
@@ -100,30 +112,36 @@ export const Orcamentos = () => {
   const activeMetas = metas.filter((m) => !m.isCompleted);
   const completedMetas = metas.filter((m) => m.isCompleted);
 
-  const now = new Date();
-  const currentMonthLabel = now.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  const currentMonthLabel = formatMonthLabel(selectedMonth);
 
   return (
     <div className="space-y-8">
       <header className="border-b-3 border-brutal-border pb-6">
         <h2 className="text-4xl md:text-6xl font-black uppercase tracking-tighter">
-          Orcamentos & Metas
+          Orçamentos & Metas
         </h2>
         <p className="font-mono text-sm text-gray-500 mt-2">
-          {currentMonthLabel.charAt(0).toUpperCase() + currentMonthLabel.slice(1)}
+          {currentMonthLabel}
         </p>
       </header>
 
+      <MonthSelector
+        selectedMonth={selectedMonth}
+        onMonthChange={setSelectedMonth}
+        isReadOnly={isReadOnly}
+        availableMonths={availableMonths}
+      />
+
       {/* Alerts */}
-      {alerts.length > 0 && (
+      {!isReadOnly && alerts.length > 0 && (
         <div className="bg-yellow-100 border-3 border-black p-4 shadow-hard">
           <h3 className="font-black uppercase text-lg mb-2">Alertas</h3>
           <ul className="space-y-1 font-mono text-sm">
             {alerts.map((a) => (
               <li key={a.id}>
                 {a.isOverBudget
-                  ? `${a.category}: Orcamento estourado! (${formatCurrency(a.spent)} / ${formatCurrency(a.monthlyLimit)})`
-                  : `${a.category}: Proximo do limite (${Math.round(a.percentUsed * 100)}%)`}
+                  ? `${a.category}: Orçamento estourado! (${formatCurrency(a.spent)} / ${formatCurrency(a.monthlyLimit)})`
+                  : `${a.category}: Próximo do limite (${Math.round(a.percentUsed * 100)}%)`}
               </li>
             ))}
           </ul>
@@ -135,16 +153,25 @@ export const Orcamentos = () => {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <h3 className="text-2xl md:text-3xl font-black uppercase flex items-center gap-2">
             <Target size={28} />
-            Orcamentos do Mes
+            Orçamentos do Mês
           </h3>
           <div className="flex gap-3">
-            <BrutalButton variant="secondary" onClick={handleCopyFromPreviousMonth} disabled={copying}>
+            <BrutalButton
+              variant="secondary"
+              onClick={handleCopyFromPreviousMonth}
+              disabled={copying || isReadOnly}
+              title={isReadOnly ? 'Meses passados são somente leitura' : undefined}
+            >
               <Copy size={16} className="inline mr-2" />
-              {copying ? 'Copiando...' : 'Copiar Mes Anterior'}
+              {copying ? 'Copiando...' : 'Copiar Mês Anterior'}
             </BrutalButton>
-            <BrutalButton onClick={() => setIsOrcamentoModalOpen(true)}>
+            <BrutalButton
+              onClick={() => setIsOrcamentoModalOpen(true)}
+              disabled={isReadOnly}
+              title={isReadOnly ? 'Meses passados são somente leitura' : undefined}
+            >
               <Plus size={16} className="inline mr-2" />
-              Novo Orcamento
+              Novo Orçamento
             </BrutalButton>
           </div>
         </div>
@@ -156,10 +183,14 @@ export const Orcamentos = () => {
         ) : orcamentos.length === 0 ? (
           <div className="bg-white border-3 border-brutal-border p-8 shadow-hard text-center">
             <p className="font-bold uppercase text-gray-500 mb-4">
-              Nenhum orcamento definido para este mes.
+              Nenhum orçamento definido para este mês.
             </p>
-            <BrutalButton onClick={() => setIsOrcamentoModalOpen(true)}>
-              Definir Primeiro Orcamento
+            <BrutalButton
+              onClick={() => setIsOrcamentoModalOpen(true)}
+              disabled={isReadOnly}
+              title={isReadOnly ? 'Meses passados são somente leitura' : undefined}
+            >
+              Definir Primeiro Orçamento
             </BrutalButton>
           </div>
         ) : (
@@ -171,6 +202,7 @@ export const Orcamentos = () => {
                 onEdit={() => handleEditOrcamento(o)}
                 onDelete={() => handleDeleteOrcamento(o.id)}
                 isDeleting={deletingOrcamentoId === o.id}
+                isReadOnly={isReadOnly}
               />
             ))}
           </div>
@@ -181,7 +213,7 @@ export const Orcamentos = () => {
           <BrutalCard title="Resumo" className="bg-brutal-muted">
             <div className="grid grid-cols-3 gap-4 text-center">
               <div>
-                <p className="font-bold uppercase text-xs text-gray-600">Orcamento Total</p>
+                <p className="font-bold uppercase text-xs text-gray-600">Orçamento Total</p>
                 <p className="font-black text-xl">{formatCurrency(totalBudget)}</p>
               </div>
               <div>
@@ -189,7 +221,7 @@ export const Orcamentos = () => {
                 <p className="font-black text-xl">{formatCurrency(totalSpent)}</p>
               </div>
               <div>
-                <p className="font-bold uppercase text-xs text-gray-600">Disponivel</p>
+                <p className="font-bold uppercase text-xs text-gray-600">Disponível</p>
                 <p className={`font-black text-xl ${totalBudget - totalSpent >= 0 ? 'text-brutal-positive' : 'text-black'}`}>
                   {formatCurrency(Math.max(0, totalBudget - totalSpent))}
                 </p>
@@ -247,7 +279,7 @@ export const Orcamentos = () => {
 
             {completedMetas.length > 0 && (
               <div className="space-y-4">
-                <h4 className="font-black uppercase text-xl text-gray-500">Concluidas</h4>
+                <h4 className="font-black uppercase text-xl text-gray-500">Concluídas</h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {completedMetas.map((m) => (
                     <MetaCard

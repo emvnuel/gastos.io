@@ -67,7 +67,7 @@ export const RecorrenciasProvider = ({ children }: { children: React.ReactNode }
       setRecorrencias((prev) => [newRecorrencia, ...prev]);
     } catch (err) {
       console.error('Error adding recorrencia:', err);
-      throw new Error('Erro ao adicionar recorrencia.');
+      throw new Error('Erro ao adicionar recorrência.');
     }
   };
 
@@ -79,7 +79,7 @@ export const RecorrenciasProvider = ({ children }: { children: React.ReactNode }
       );
     } catch (err) {
       console.error('Error updating recorrencia:', err);
-      throw new Error('Erro ao atualizar recorrencia.');
+      throw new Error('Erro ao atualizar recorrência.');
     }
   };
 
@@ -91,7 +91,7 @@ export const RecorrenciasProvider = ({ children }: { children: React.ReactNode }
       );
     } catch (err) {
       console.error('Error toggling recorrencia:', err);
-      throw new Error('Erro ao alternar recorrencia.');
+      throw new Error('Erro ao alternar recorrência.');
     }
   };
 
@@ -101,7 +101,7 @@ export const RecorrenciasProvider = ({ children }: { children: React.ReactNode }
       setRecorrencias((prev) => prev.filter((r) => r.id !== id));
     } catch (err) {
       console.error('Error deleting recorrencia:', err);
-      throw new Error('Erro ao excluir recorrencia.');
+      throw new Error('Erro ao excluir recorrência.');
     }
   };
 
@@ -112,7 +112,7 @@ export const RecorrenciasProvider = ({ children }: { children: React.ReactNode }
       return transactions;
     } catch (err) {
       console.error('Error processing recorrencias:', err);
-      throw new Error('Erro ao processar recorrencias.');
+      throw new Error('Erro ao processar recorrências.');
     }
   };
 
@@ -121,7 +121,7 @@ export const RecorrenciasProvider = ({ children }: { children: React.ReactNode }
       return await dbGetUpcomingRecorrencias();
     } catch (err) {
       console.error('Error getting upcoming recorrencias:', err);
-      throw new Error('Erro ao buscar proximas recorrencias.');
+      throw new Error('Erro ao buscar próximas recorrências.');
     }
   };
 

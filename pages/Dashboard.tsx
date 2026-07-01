@@ -150,13 +150,13 @@ export const Dashboard = () => {
             const parsedTransactions = parseCSV(content);
             
             if (parsedTransactions.length === 0) {
-                setImportStatus({ type: 'error', message: 'Nenhuma transacao valida encontrada no arquivo.' });
+                setImportStatus({ type: 'error', message: 'Nenhuma transação válida encontrada no arquivo.' });
                 return;
             }
             
             const count = await importTransactions(parsedTransactions);
             await refreshTransactions();
-            setImportStatus({ type: 'success', message: `${count} transacoes importadas com sucesso!` });
+            setImportStatus({ type: 'success', message: `${count} transações importadas com sucesso!` });
         } catch (error) {
             console.error('Erro ao importar CSV:', error);
             setImportStatus({ type: 'error', message: 'Erro ao importar arquivo CSV.' });
@@ -166,7 +166,7 @@ export const Dashboard = () => {
     const handleImportSQLite = async () => {
         setIsImportOpen(false);
         
-        if (!confirm('Atenção: Isso ira substituir TODOS os dados atuais. Deseja continuar?')) {
+        if (!confirm('Atenção: Isso irá substituir TODOS os dados atuais. Deseja continuar?')) {
             return;
         }
         
@@ -181,7 +181,7 @@ export const Dashboard = () => {
             setImportStatus({ type: 'success', message: 'Backup restaurado com sucesso!' });
         } catch (error) {
             console.error('Erro ao importar SQLite:', error);
-            setImportStatus({ type: 'error', message: 'Erro ao restaurar backup. Arquivo invalido?' });
+            setImportStatus({ type: 'error', message: 'Erro ao restaurar backup. Arquivo inválido?' });
         }
     };
 
@@ -327,7 +327,7 @@ export const Dashboard = () => {
                                 >
                                     <FileSpreadsheet size={18} />
                                     <div className="text-left">
-                                        <div>Transacoes (CSV)</div>
+                                        <div>Transações (CSV)</div>
                                         <div className="text-xs font-normal normal-case opacity-70">Abre no Excel</div>
                                     </div>
                                 </button>
@@ -365,7 +365,7 @@ export const Dashboard = () => {
                                 >
                                     <FileSpreadsheet size={18} />
                                     <div className="text-left">
-                                        <div>Transacoes (CSV)</div>
+                                        <div>Transações (CSV)</div>
                                         <div className="text-xs font-normal normal-case opacity-70">Adiciona aos dados</div>
                                     </div>
                                 </button>
@@ -427,7 +427,7 @@ export const Dashboard = () => {
                                             {userEmail && <p className="font-mono text-sm truncate">{userEmail}</p>}
                                             {lastSyncAt && (
                                                 <p className="font-mono text-xs text-gray-500 mt-1">
-                                                    Ultima sync: {new Date(lastSyncAt).toLocaleString('pt-BR')}
+                                                    Última sync: {new Date(lastSyncAt).toLocaleString('pt-BR')}
                                                 </p>
                                             )}
                                         </div>
@@ -440,7 +440,7 @@ export const Dashboard = () => {
                                             <RefreshCw size={18} className={syncStatus === 'syncing' ? 'animate-spin' : ''} />
                                             <div className="text-left">
                                                 <div>Sincronizar Agora</div>
-                                                <div className="text-xs font-normal normal-case opacity-70">Verificar alteracoes</div>
+                                                <div className="text-xs font-normal normal-case opacity-70">Verificar alterações</div>
                                             </div>
                                         </button>
                                         
@@ -510,11 +510,11 @@ export const Dashboard = () => {
             <BrutalModal
                 isOpen={showConflictModal}
                 onClose={() => setShowConflictModal(false)}
-                title="Conflito de Sincronizacao"
+                title="Conflito de Sincronização"
             >
                 <div className="space-y-4">
                     <p className="font-mono text-sm">
-                        Ha alteracoes tanto locais quanto na nuvem. O que deseja fazer?
+                        Há alterações tanto locais quanto na nuvem. O que deseja fazer?
                     </p>
                     <div className="flex flex-col gap-3">
                         <button
@@ -522,14 +522,14 @@ export const Dashboard = () => {
                             className="bg-blue-500 text-white font-bold uppercase px-6 py-3 border-3 border-black shadow-hard hover:bg-blue-600 transition-colors flex items-center justify-center gap-2"
                         >
                             <Download size={18} />
-                            Usar versao da nuvem (sobrescrever local)
+                            Usar versão da nuvem (sobrescrever local)
                         </button>
                         <button
                             onClick={handleForceUpload}
                             className="bg-white font-bold uppercase px-6 py-3 border-3 border-black shadow-hard hover:bg-brutal-muted transition-colors flex items-center justify-center gap-2"
                         >
                             <Upload size={18} />
-                            Manter versao local (sobrescrever nuvem)
+                            Manter versão local (sobrescrever nuvem)
                         </button>
                         <button
                             onClick={() => setShowConflictModal(false)}
@@ -549,7 +549,7 @@ export const Dashboard = () => {
                 <div className="relative z-10">
                     <div className="flex items-center gap-3 mb-6">
                         <Sparkles className="text-white animate-spin-slow" />
-                        <h3 className="text-xl font-bold uppercase tracking-widest text-white">Inteligencia Artificial</h3>
+                        <h3 className="text-xl font-bold uppercase tracking-widest text-white">Inteligência Artificial</h3>
                     </div>
                     {insights.length > 0 ? (
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
@@ -576,7 +576,7 @@ export const Dashboard = () => {
                         </div>
                     ) : (
                         <p className="font-mono text-sm opacity-80 mb-6 max-w-2xl">
-                            Pronto para analisar seus padroes de gastos? Nosso modelo brutal ira julgar suas decisoes financeiras.
+                            Pronto para analisar seus padrões de gastos? Nosso modelo brutal irá julgar suas decisões financeiras.
                         </p>
                     )}
                     <button 
@@ -598,7 +598,7 @@ export const Dashboard = () => {
                         <div className="bg-yellow-100 border-3 border-black p-4 shadow-hard">
                             <div className="flex items-center gap-2 mb-3">
                                 <AlertTriangle size={20} />
-                                <h3 className="font-black uppercase text-lg">Alertas de Orcamento</h3>
+                                <h3 className="font-black uppercase text-lg">Alertas de Orçamento</h3>
                             </div>
                             <ul className="space-y-2 font-mono text-sm">
                                 {alerts.slice(0, 3).map((a) => (
@@ -614,7 +614,7 @@ export const Dashboard = () => {
                                 to="/orcamentos"
                                 className="inline-block mt-3 font-bold uppercase text-xs underline decoration-2 underline-offset-4 hover:bg-black hover:text-white px-2 py-1 transition-colors"
                             >
-                                Ver Orcamentos
+                                Ver Orçamentos
                             </Link>
                         </div>
                     )}
@@ -624,7 +624,7 @@ export const Dashboard = () => {
                         <div className="bg-white border-3 border-brutal-border p-4 shadow-hard">
                             <div className="flex items-center gap-2 mb-3">
                                 <Repeat size={20} />
-                                <h3 className="font-black uppercase text-lg">Proximas Recorrencias</h3>
+                                <h3 className="font-black uppercase text-lg">Próximas Recorrências</h3>
                             </div>
                             <ul className="space-y-2 font-mono text-sm">
                                 {upcomingRecorrencias.map(({ recorrencia: r, nextDate }) => (
@@ -638,7 +638,7 @@ export const Dashboard = () => {
                                 to="/recorrencias"
                                 className="inline-block mt-3 font-bold uppercase text-xs underline decoration-2 underline-offset-4 hover:bg-black hover:text-white px-2 py-1 transition-colors"
                             >
-                                Ver Recorrencias
+                                Ver Recorrências
                             </Link>
                         </div>
                     )}
@@ -660,7 +660,7 @@ export const Dashboard = () => {
                         <p className={cn("text-4xl md:text-5xl font-black tracking-tighter", balance >= 0 ? "text-brutal-positive" : "text-black")}>
                             R$ {formatCurrency(Math.abs(balance))}
                         </p>
-                        <p className="text-xs font-mono font-bold mt-2 opacity-80 uppercase">Fundos Disponiveis</p>
+                        <p className="text-xs font-mono font-bold mt-2 opacity-80 uppercase">Fundos Disponíveis</p>
                     </div>
                 </BrutalCard>
 
@@ -672,7 +672,7 @@ export const Dashboard = () => {
                     <p className="text-4xl font-black tracking-tighter text-brutal-positive">R$ {formatCurrency(totalIncome)}</p>
                 </BrutalCard>
 
-                <BrutalCard title="Saidas (Total)">
+                <BrutalCard title="Saídas (Total)">
                     <div className="flex items-center justify-between text-black mb-4">
                         <ArrowUpRight size={32} />
                         <Activity size={24} />
@@ -682,14 +682,14 @@ export const Dashboard = () => {
             </div>
 
             {/* Recent Transactions */}
-            <BrutalCard title="Ultimas Transacoes" noPadding>
+            <BrutalCard title="Últimas Transações" noPadding>
                 <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="bg-brutal-muted text-xs font-black uppercase tracking-widest border-b-3 border-brutal-border">
                                 <th className="p-4 border-r-3 border-brutal-border w-32">Data</th>
                                 <th className="p-4 border-r-3 border-brutal-border">Categoria</th>
-                                <th className="p-4 border-r-3 border-brutal-border">Descricao</th>
+                                <th className="p-4 border-r-3 border-brutal-border">Descrição</th>
                                 <th className="p-4 text-right">Valor</th>
                             </tr>
                         </thead>
@@ -703,7 +703,7 @@ export const Dashboard = () => {
                             ) : recentTransactions.length === 0 ? (
                                 <tr>
                                     <td colSpan={4} className="p-8 text-center font-bold uppercase text-gray-500">
-                                        Nenhuma transacao encontrada. Adicione sua primeira transacao!
+                                        Nenhuma transação encontrada. Adicione sua primeira transação!
                                     </td>
                                 </tr>
                             ) : (

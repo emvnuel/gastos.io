@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "periodKey": "2026-04",
+  "estimateUsed": 3,
+  "latest": {
+    "source": "github",
+    "used": 43,
+    "limit": 300,
+    "fetchedAt": 1775328190184,
+    "periodKey": "2026-04"
+  },
+  "notifiedThresholds": [],
+  "lastWarnAtByThreshold": {},
+  "history": [
+    {
+      "periodKey": "2026-03",
+      "used": 167,
+      "limit": 300,
+      "source": "github",
+      "fetchedAt": 1774966723849
+    },
+    {
+      "periodKey": "2026-03",
+      "used": 167,
+      "limit": 300,
+      "source": "github",
+      "fetchedAt": 1774966723849
+    },
+    {
+      "periodKey": "2026-04",
+      "used": 43,
+      "limit": 300,
+      "source": "github",
+      "fetchedAt": 1775328190184
+    }
+  ]
+}

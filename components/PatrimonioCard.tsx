@@ -24,7 +24,7 @@ export const PatrimonioCard = () => {
 
   const handleSave = async () => {
     if (isNaN(inputValue) || inputValue < 0) {
-      setError('Valor invalido. Digite um numero positivo.');
+      setError('Valor inválido. Digite um número positivo.');
       return;
     }
 
@@ -53,7 +53,7 @@ export const PatrimonioCard = () => {
       <div className="bg-black text-white p-6 shadow-hard border-3 border-transparent">
         <div className="flex items-center gap-3 mb-4">
           <Landmark className="w-6 h-6" />
-          <h3 className="font-black uppercase tracking-wider">Patrimonio</h3>
+          <h3 className="font-black uppercase tracking-wider">Patrimônio</h3>
         </div>
         <p className="font-mono text-sm opacity-80">Carregando...</p>
       </div>
@@ -70,13 +70,13 @@ export const PatrimonioCard = () => {
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
             <Landmark className="w-6 h-6" />
-            <h3 className="font-black uppercase tracking-wider">Patrimonio Total</h3>
+            <h3 className="font-black uppercase tracking-wider">Patrimônio Total</h3>
           </div>
           {!isEditing && (
             <button
               onClick={handleStartEdit}
               className="p-2 border-2 border-white/30 hover:border-white hover:bg-white hover:text-black transition-colors"
-              title="Editar patrimonio"
+              title="Editar patrimônio"
             >
               <Pencil size={16} />
             </button>
@@ -130,7 +130,7 @@ export const PatrimonioCard = () => {
             )}
             {!patrimonio && (
               <p className="text-sm font-mono mt-3 opacity-80">
-                Clique no icone de edicao para definir seu patrimonio.
+                Clique no ícone de edição para definir seu patrimônio.
               </p>
             )}
           </div>

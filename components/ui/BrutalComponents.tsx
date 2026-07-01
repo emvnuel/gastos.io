@@ -39,7 +39,6 @@ export const BrutalCard = ({ children, className, title, subtitle, noPadding = f
 // --- BUTTON ---
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'outline' | 'danger';
-  children?: React.ReactNode;
 }
 
 export const BrutalButton = ({ children, className, variant = 'primary', ...props }: ButtonProps) => {
